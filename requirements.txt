@@ -1,0 +1,6 @@
+requests>=2.31
+pandas>=2.2
+scikit-learn>=1.5
+matplotlib>=3.8
+jupyterlab>=4.2
+pytest>=8.0
