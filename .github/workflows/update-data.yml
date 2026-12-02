@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       since:
-        description: "First date to download (YYYY-MM-DD). Empty = last 14 days."
+        description: "First date to download (YYYY-MM-DD). Empty = last 60 days."
         required: false
         default: ""
 
@@ -36,7 +36,7 @@ jobs:
           if [ -n "${{ github.event.inputs.since }}" ]; then
             python -m dkpower.update --since "${{ github.event.inputs.since }}"
           else
-            python -m dkpower.update --days 14
+            python -m dkpower.update --days 60
           fi
 
       - name: Commit changes
