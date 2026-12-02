@@ -9,7 +9,7 @@ from dkpower import api
 from dkpower.datasets import DAY_AHEAD_PRICES, GENERATION, SPOT_PRICES_OLD
 from dkpower.prices import CUTOVER, hourly_prices
 from dkpower.store import load, records_to_frame, save
-from dkpower.update import month_windows, update
+from dkpower.update import month_windows, update, year_windows
 
 
 class FakeResponse:
@@ -60,7 +60,7 @@ def test_fetch_waits_and_retries_on_429():
         FakeResponse(429, text="Too many requests. Try again in 7 seconds."),
         FakeResponse(200, {"records": [{"ok": True}]}),
     ])
-    out = api.fetch_records("X", "a", "b", session=session, sleep=waits.append, pause=0)
+    out = api.fetch_records("X", "a", "b", session=session, sleep=waits.append, pause=0, log=lambda m: None)
     assert out == [{"ok": True}]
     assert waits[0] == 7
 
@@ -81,6 +81,14 @@ def test_month_windows_split_at_month_boundaries():
     ]
 
 
+def test_year_windows_split_at_year_boundaries():
+    assert list(year_windows(date(2024, 6, 1), date(2026, 3, 1))) == [
+        (date(2024, 6, 1), date(2025, 1, 1)),
+        (date(2025, 1, 1), date(2026, 1, 1)),
+        (date(2026, 1, 1), date(2026, 3, 1)),
+    ]
+
+
 def test_update_respects_dataset_dates(tmp_path):
     calls = []
 
@@ -89,7 +97,7 @@ def test_update_respects_dataset_dates(tmp_path):
         return []
 
     update([SPOT_PRICES_OLD, DAY_AHEAD_PRICES], date(2025, 9, 20), date(2025, 10, 10),
-           fetch=fake_fetch, data_dir=tmp_path, log=lambda m: None)
+           fetch=fake_fetch, data_dir=tmp_path, chunk="month", log=lambda m: None)
     assert ("Elspotprices", "2025-09-20", "2025-10-01") in calls
     assert ("DayAheadPrices", "2025-10-01", "2025-10-10") in calls
     assert all(not (n == "Elspotprices" and s >= "2025-10-01") for n, s, _ in calls)

@@ -1,0 +1,3 @@
+TimeUTC,PriceArea,Version,GrossCon,OffshoreWindPower,OnshoreWindPower,SolarPower,Biomass,Biogas,Waste,FossilGas,FossilOil,FossilHardCoal,ExchangeGreatBelt,ExchangeGermany,ExchangeSweden,ExchangeNorway,ExchangeNetherlands,ExchangeGreatBritain,CO2PerkWh
+2018-12-31T23:00:00Z,DK1,Final,2167.437,664.174,2303.317,0.038,84.137,58.782,53.322,36.450,2.956,230.478,-470.700,1062.079,-181.240,-1678.259,,,60.882
+2018-12-31T23:00:00Z,DK2,Final,1361.886,291.044,545.284,0.011,285.580,10.946,56.596,18.949,2.882,122.801,463.200,-371.059,-64.348,,,,90.239

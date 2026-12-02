@@ -43,7 +43,9 @@ def fetch_records(
     session: requests.Session | None = None,
     max_attempts: int = 5,
     pause: float = 0.5,
+    timeout: float = 180,
     sleep: Callable[[float], None] = time.sleep,
+    log: Callable[[str], None] = lambda msg: print(msg, flush=True),
 ) -> list[dict[str, Any]]:
     """Download all records of `dataset` between start (incl.) and end (excl.)."""
     params: dict[str, Any] = {"start": start, "end": end, "limit": 0}
@@ -55,10 +57,11 @@ def fetch_records(
     http = session or requests.Session()
     for attempt in range(1, max_attempts + 1):
         try:
-            resp = http.get(BASE_URL + dataset, params=params, timeout=60)
+            resp = http.get(BASE_URL + dataset, params=params, timeout=timeout)
         except requests.RequestException as exc:
             if attempt == max_attempts:
                 raise ApiError(f"{dataset} {start}..{end}: {exc}") from exc
+            log(f"  {dataset}: {type(exc).__name__}, retrying in {2 ** attempt}s")
             sleep(2 ** attempt)
             continue
 
@@ -69,7 +72,9 @@ def fetch_records(
         if resp.status_code == 429 or resp.status_code >= 500:
             if attempt == max_attempts:
                 break
-            sleep(_retry_after(resp) or 2 ** attempt)
+            wait = _retry_after(resp) or 2 ** attempt
+            log(f"  {dataset}: HTTP {resp.status_code}, waiting {wait:.0f}s (attempt {attempt}/{max_attempts})")
+            sleep(wait)
             continue
 
         raise ApiError(f"{dataset} {start}..{end}: HTTP {resp.status_code}: {resp.text[:300]}")
