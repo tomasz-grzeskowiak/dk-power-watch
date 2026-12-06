@@ -1,0 +1,132 @@
+"""Offline tests for features, the model split and the daily forecast, on synthetic data."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from dkpower.features import FEATURES, MIN_LAG, add_features, hourly_table, issue_time
+from dkpower.model import scores, years
+from dkpower.predict import archive, best_hours, target_date
+
+AREAS = ["DK1", "DK2"]
+
+
+def synthetic(start="2026-01-01", days=20, forecast_days=1, seed=0):
+    """Generation, forecasts and prices shaped like the stored data.
+
+    Measurements cover `days` days; forecasts and prices run `forecast_days` longer.
+    """
+    rng = np.random.default_rng(seed)
+    t0 = pd.Timestamp(start, tz="Europe/Copenhagen").tz_convert("UTC")
+    measured = pd.date_range(t0, periods=24 * days, freq="h")
+    future = pd.date_range(t0, periods=24 * (days + forecast_days), freq="h")
+
+    gen = pd.DataFrame([
+        {"TimeUTC": t, "PriceArea": a, "GrossCon": 2000.0, "OffshoreWindPower": rng.uniform(0, 1000),
+         "OnshoreWindPower": rng.uniform(0, 1000), "SolarPower": rng.uniform(0, 300),
+         "Biomass": 100.0, "Waste": 50.0, "FossilGas": rng.uniform(0, 200),
+         "FossilHardCoal": rng.uniform(0, 200), "FossilOil": 1.0, "CO2PerkWh": rng.uniform(10, 200)}
+        for t in measured for a in AREAS
+    ])
+    fc = pd.DataFrame([
+        {"HourUTC": t, "PriceArea": a, "ForecastType": k, "ForecastDayAhead": rng.uniform(0, 1000)}
+        for t in future for a in AREAS for k in ["Offshore Wind", "Onshore Wind", "Solar"]
+    ])
+    prices = pd.DataFrame([
+        {"time_utc": t, "price_area": a, "price_eur_mwh": rng.uniform(-10, 300)}
+        for t in future for a in AREAS
+    ])
+    return gen, fc, prices
+
+
+def test_hourly_table_keeps_future_hours():
+    gen, fc, prices = synthetic(days=10, forecast_days=1)
+    table = hourly_table(gen, fc, prices)
+    assert len(table) == 2 * 24 * 11
+    tomorrow = table[table["date_local"] == pd.Timestamp("2026-01-11").date()]
+    assert tomorrow["co2"].isna().all()
+    assert tomorrow[["fc_offshore", "price_eur_mwh"]].notna().all().all()
+
+
+def test_features_use_no_data_after_issue_time():
+    """Changing everything measured after the issue time must not change any feature."""
+    gen, fc, prices = synthetic(days=20, forecast_days=1)
+    target = pd.Timestamp("2026-01-20").date()
+    issued = issue_time(target).tz_convert("UTC")
+
+    before = add_features(hourly_table(gen, fc, prices))
+
+    tampered = gen.copy()
+    late = tampered["TimeUTC"] >= issued
+    cols = ["CO2PerkWh", "GrossCon", "FossilGas", "FossilHardCoal", "Biomass", "Waste", "FossilOil"]
+    tampered.loc[late, cols] = 9999.0
+    after = add_features(hourly_table(tampered, fc, prices))
+
+    rows = before["date_local"] == target
+    pd.testing.assert_frame_equal(
+        before.loc[rows, FEATURES].reset_index(drop=True),
+        after.loc[rows, FEATURES].reset_index(drop=True),
+    )
+
+
+def test_lags_are_long_enough():
+    """At 18:00 the evening of today is not measured yet: the shortest lag is 48 hours."""
+    assert MIN_LAG >= 48
+    lags = [int(c.split("lag")[1]) for c in FEATURES if "lag" in c]
+    assert lags and min(lags) >= MIN_LAG
+
+
+def test_lag48_is_same_hour_two_days_earlier():
+    gen, fc, prices = synthetic(days=5)
+    f = add_features(hourly_table(gen, fc, prices)).set_index(["time_utc", "price_area"])
+    t = pd.Timestamp("2026-01-04 10:00", tz="UTC")
+    assert f.loc[(t, "DK1"), "co2_lag48"] == f.loc[(t - pd.Timedelta(hours=48), "DK1"), "co2"]
+
+
+def test_issue_time_is_18_danish_time_the_day_before():
+    assert issue_time("2026-12-07") == pd.Timestamp("2026-12-06 18:00", tz="Europe/Copenhagen")
+    # Around the change to summer time the Danish clock still says 18:00.
+    assert issue_time("2026-03-30").hour == 18
+    assert issue_time("2026-03-30").tz_convert("UTC").hour == 16
+
+
+def test_years_split_by_danish_calendar_year():
+    t = pd.DataFrame({"time_utc": pd.to_datetime(["2024-12-31 22:30", "2024-12-31 23:30"], utc=True)})
+    t["time_local"] = t["time_utc"].dt.tz_convert("Europe/Copenhagen")
+    t["co2"] = [1.0, 2.0]
+    assert years(t, 2025, 2025)["co2"].tolist() == [2.0]   # 00:30 Danish time on 1 January
+    assert years(t, 2024, 2024)["co2"].tolist() == [1.0]
+
+
+def test_scores_mae_per_area():
+    frame = pd.DataFrame({"co2": [10.0, 20.0, 30.0, 40.0], "price_area": ["DK1", "DK1", "DK2", "DK2"]})
+    s = scores(frame, {"perfect": frame["co2"].to_numpy(), "plus ten": frame["co2"].to_numpy() + 10})
+    assert s.loc["perfect", "all"] == 0
+    assert s.loc["plus ten", "DK1"] == pytest.approx(10)
+    assert s.loc["plus ten", "DK2"] == pytest.approx(10)
+
+
+def test_target_date_is_last_day_with_forecasts_and_prices():
+    gen, fc, prices = synthetic(days=10, forecast_days=1)
+    table = hourly_table(gen, fc, prices)
+    assert target_date(table) == pd.Timestamp("2026-01-11").date()
+
+
+def test_best_hours_in_time_order():
+    day = pd.DataFrame({
+        "time_utc": pd.date_range("2026-01-01", periods=5, freq="h", tz="UTC"),
+        "x": [5.0, 1.0, 4.0, 0.0, 3.0],
+    })
+    day["time_local"] = day["time_utc"].dt.tz_convert("Europe/Copenhagen")
+    assert best_hours(day, "x", n=2) == ["02:00", "04:00"]
+
+
+def test_archive_never_overwrites_a_published_forecast(tmp_path):
+    path = tmp_path / "predictions.csv"
+    t = pd.to_datetime(["2026-01-01 00:00", "2026-01-01 01:00"], utc=True)
+    first = pd.DataFrame({"time_utc": t, "price_area": "DK1",
+                          "issued_utc": pd.Timestamp("2025-12-31 17:00", tz="UTC"), "co2_pred": [10.0, 11.0]})
+    archive(first, path)
+    second = first.assign(co2_pred=[99.0, 99.0])
+    both = archive(second, path)
+    assert both["co2_pred"].tolist() == [10.0, 11.0]

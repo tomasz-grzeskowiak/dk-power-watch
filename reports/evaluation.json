@@ -1,0 +1,100 @@
+{
+  "periods": {
+    "train for validation": [
+      "2023-01-01",
+      "2024-12-31"
+    ],
+    "validation": [
+      "2025-01-01",
+      "2025-12-31"
+    ],
+    "train for test": [
+      "2024-01-01",
+      "2025-12-31"
+    ],
+    "test": [
+      "2026-01-01",
+      "2026-12-05"
+    ]
+  },
+  "rows": {
+    "validation": 17520,
+    "test": 16252
+  },
+  "validation_mae_by_training_window": {
+    "1 year": 18.0,
+    "2 years": 17.9,
+    "3 years": 18.7,
+    "5 years": 18.5
+  },
+  "mean_co2": {
+    "validation": 47.1,
+    "test": 47.7
+  },
+  "validation_mae": {
+    "same hour 2 days earlier": {
+      "all": 31.5,
+      "DK1": 38.0,
+      "DK2": 25.0
+    },
+    "same hour 1 week earlier": {
+      "all": 34.7,
+      "DK1": 43.5,
+      "DK2": 25.9
+    },
+    "gradient boosting": {
+      "all": 17.9,
+      "DK1": 23.8,
+      "DK2": 12.0
+    },
+    "gradient boosting, retrained weekly": {
+      "all": 14.0,
+      "DK1": 16.3,
+      "DK2": 11.8
+    }
+  },
+  "test_mae": {
+    "same hour 2 days earlier": {
+      "all": 27.5,
+      "DK1": 35.3,
+      "DK2": 19.7
+    },
+    "same hour 1 week earlier": {
+      "all": 31.2,
+      "DK1": 40.6,
+      "DK2": 21.8
+    },
+    "gradient boosting": {
+      "all": 18.4,
+      "DK1": 25.4,
+      "DK2": 11.4
+    },
+    "gradient boosting, retrained weekly": {
+      "all": 13.1,
+      "DK1": 15.5,
+      "DK2": 10.8
+    }
+  },
+  "permutation_importance": {
+    "coal_lag48": 7.13,
+    "fc_onshore": 4.91,
+    "price_eur_mwh": 4.05,
+    "fc_solar": 3.49,
+    "area_dk2": 2.85,
+    "fc_wind_share": 2.68,
+    "coal_mean24_lag48": 2.09,
+    "fc_wind": 1.73,
+    "thermal_mean24_lag48": 1.65,
+    "co2_mean24_lag48": 1.2,
+    "fossil_mean24_lag48": 1.01,
+    "fc_offshore": 0.8,
+    "thermal_lag48": 0.74,
+    "co2_lag48": 0.56,
+    "fossil_lag48": 0.13,
+    "hour": 0.05,
+    "weekday": 0.04,
+    "cons_lag168": 0.04,
+    "month": -0.07,
+    "co2_lag168": -0.18
+  }
+}
