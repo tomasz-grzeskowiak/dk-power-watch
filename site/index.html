@@ -56,7 +56,7 @@
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-top: 16px; }
   .hero .when { color: var(--text-2); font-size: 14px; }
   .hero .answer { font-size: 30px; font-weight: 650; line-height: 1.2; margin: 6px 0 8px; letter-spacing: -0.01em; }
-  .hero .answer b { color: var(--green); font-weight: 700; }
+  .hero .answer b { color: #1a9850; font-weight: 700; }
   .hero .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
   .fact { border-top: 1px solid var(--line); padding-top: 10px; }
   .fact .label { color: var(--text-2); font-size: 13px; }
@@ -98,6 +98,10 @@
   a { color: var(--forecast); }
   .empty { color: var(--text-2); font-size: 14px; padding: 8px 0; }
   .theme { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  .scale { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); margin: 2px 0 6px; flex-wrap: wrap; }
+  .scale i { display: inline-block; width: 140px; height: 10px; border-radius: 5px;
+             background: linear-gradient(90deg, #1a9850, #91cf60, #fee08b, #fc8d59, #d73027); }
+  .hero .worst { color: #d73027; }
   nav.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 12px; }
 </style>
 </head>
@@ -132,7 +136,8 @@
   <!-- 2. Hour by hour -->
   <section class="card" id="hours">
     <h2 id="hours-title">Hour by hour</h2>
-    <p class="sub">Two numbers for every hour of the day. In both charts <b>lower is better</b>, and the <span class="key" style="background:var(--green-soft);border:1px solid var(--green)"></span>shaded hours are the best time.</p>
+    <p class="sub">Two numbers for every hour of the day. In both charts <b>lower is better</b>. The colour compares the hours of this day with each other, and the <span class="key" style="background:var(--green-soft);border:1px solid var(--green)"></span>shaded hours are the best time.</p>
+    <div class="scale"><span>best hour of the day</span><i aria-hidden="true"></i><span>worst hour of the day</span></div>
 
     <h3>CO<sub>2</sub> per kWh: how clean is the power?</h3>
     <div class="read">Each bar is our <b>forecast</b> of how many grams of CO<sub>2</sub> are emitted for every kWh used in that hour, including imported power. A short bar means a lot of wind and sun; a tall bar means coal, gas and imports fill the gap.</div>
@@ -263,8 +268,19 @@ function blocks(hours) {
   return { best, worst, co2: mean(ok.map((h) => h.co2_pred)), price: mean(ok.map((h) => h.price_eur_mwh)) };
 }
 
-// Bar chart for one day: one bar per hour; hours in `band` are shaded and coloured.
-function barChart(target, hours, key, band, color, unit, digits) {
+// Traffic-light scale for a position t in [0, 1]: 0 = best of the day (green), 1 = worst (red).
+const STOPS = [[26, 152, 80], [145, 207, 96], [254, 224, 139], [252, 141, 89], [215, 48, 39]];
+function heat(t) {
+  const x = Math.max(0, Math.min(1, t)) * (STOPS.length - 1), i = Math.min(Math.floor(x), STOPS.length - 2), f = x - i;
+  const c = STOPS[i].map((v, k) => Math.round(v + (STOPS[i + 1][k] - v) * f));
+  return `rgb(${c.join(",")})`;
+}
+const LEVEL = (t) => t < 0.2 ? "one of the best hours of the day" : t < 0.4 ? "better than average"
+  : t < 0.6 ? "about average for the day" : t < 0.8 ? "worse than average" : "one of the worst hours of the day";
+
+// Bar chart for one day: one bar per hour, coloured from green (lowest of the day) to red
+// (highest of the day); hours in `band` are shaded.
+function barChart(target, hours, key, band, unit, digits) {
   target.innerHTML = "";
   const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 190, L = 36, R = 6, T = 8, B = 24;
   const vals = hours.map((h) => h[key]).filter((v) => v != null);
@@ -272,6 +288,8 @@ function barChart(target, hours, key, band, color, unit, digits) {
   const lo = Math.min(0, ...vals), hi = niceMax(Math.max(...vals));
   const y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
   const bw = (W - L - R) / hours.length;
+  const sorted = [...vals].sort((a, b) => a - b);
+  const pos = (v) => sorted.length > 1 ? sorted.indexOf(v) / (sorted.length - 1) : 0;
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${unit} per hour` }, target);
   const first = hours.findIndex((h) => band.includes(h.time));
   if (first >= 0) {
@@ -290,10 +308,11 @@ function barChart(target, hours, key, band, color, unit, digits) {
     if (v == null) return;
     const inBand = band.includes(h.time);
     const top = y(Math.max(v, 0)), bot = y(Math.min(v, 0));
+    const t = pos(v);
     el("rect", { x: x + 1.5, y: top, width: bw - 3, height: Math.max(bot - top, 1), rx: Math.min(4, (bw - 3) / 2),
-                 fill: inBand ? color : "var(--bar)" }, svg);
+                 fill: heat(t) }, svg);
     const hit = el("rect", { x, y: T, width: bw, height: H - T - B, fill: "transparent" }, svg);
-    hit.addEventListener("mousemove", (e) => showTip(e, `<b>${h.time}–${endOf(h.time)}</b><br>${fmt(v, digits)} ${unit}${inBand ? "<br>best time of the day" : ""}`));
+    hit.addEventListener("mousemove", (e) => showTip(e, `<b>${h.time}–${endOf(h.time)}</b><br>${fmt(v, digits)} ${unit}<br>${LEVEL(t)}${inBand ? "<br>in the recommended block" : ""}`));
     hit.addEventListener("mouseleave", hideTip);
   });
   el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), stroke: "var(--text-2)", "stroke-width": 1 }, svg);
@@ -366,7 +385,7 @@ function render() {
            k.best.co2 < k.co2 ? `${pctLess(k.best.co2, k.co2)} % less than the day's average of ${fmt(k.co2)}` : `day's average ${fmt(k.co2)}`) +
       fact("Price in the best hours", `${fmt(k.best.price)} EUR/MWh`,
            k.best.price < k.price ? `${pctLess(k.best.price, k.price)} % less than the day's average of ${fmt(k.price)}` : `day's average ${fmt(k.price)}`) +
-      fact("Worst time", `${k.worst.from}–${k.worst.to}`,
+      fact("Worst time", `<span class="worst">${k.worst.from}–${k.worst.to}</span>`,
            `${fmt(k.worst.co2)} g/kWh and ${fmt(k.worst.price)} EUR/MWh: avoid heavy use if you can`);
   } else {
     $("#hero-answer").textContent = "No forecast yet for this day.";
@@ -375,8 +394,8 @@ function render() {
   // 2. Hour by hour.
   const band = k ? k.best.hours : [];
   $("#hours-title").textContent = `Hour by hour, ${day}`;
-  barChart($("#co2-chart"), a.tomorrow, "co2_pred", band, "var(--green)", "g CO₂/kWh", 0);
-  barChart($("#price-chart"), a.tomorrow, "price_eur_mwh", band, "var(--cheap)", "EUR/MWh", 1);
+  barChart($("#co2-chart"), a.tomorrow, "co2_pred", band, "g CO₂/kWh", 0);
+  barChart($("#price-chart"), a.tomorrow, "price_eur_mwh", band, "EUR/MWh", 1);
   $("#hours-table").innerHTML = "<table><tr><th>Hour</th><th>CO₂ forecast (g/kWh)</th><th>Price (EUR/MWh)</th></tr>" +
     a.tomorrow.map((h) => `<tr><td>${h.time}–${endOf(h.time)}</td><td>${fmt(h.co2_pred)}</td><td>${fmt(h.price_eur_mwh, 1)}</td></tr>`).join("") + "</table>";
 
