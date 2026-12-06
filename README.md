@@ -4,7 +4,7 @@ When is Danish electricity greenest and cheapest, and can we predict it a day ah
 
 A data project on open data from Energinet, the Danish transmission system operator: wind and solar production, consumption, exchange with neighbouring countries, CO2 per kWh and day-ahead prices for the two Danish price areas, DK1 (west) and DK2 (east).
 
-**Live dashboard:** [tomasz-grzeskowiak.github.io/dk-power-watch](https://tomasz-grzeskowiak.github.io/dk-power-watch/): tomorrow's greenest and cheapest hours, updated every evening.
+**Live dashboard:** [tomasz-grzeskowiak.github.io/dk-power-watch](https://tomasz-grzeskowiak.github.io/dk-power-watch/): the best hours to use power tomorrow, CO2 and price hour by hour for any of the last 30 days, and a 30-day heat map. Updated every evening.
 
 [![Tests](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/tests.yml/badge.svg)](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/tests.yml)
 [![Update data](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/update-data.yml/badge.svg)](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/update-data.yml)

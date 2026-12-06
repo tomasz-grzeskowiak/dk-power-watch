@@ -31,6 +31,7 @@ SITE_DATA = ROOT / "site" / "data" / "latest.json"
 
 BEST_HOURS = 3        # how many hours to highlight as greenest / cheapest
 QUALITY_DAYS = 30     # how many days of past forecasts the dashboard shows
+HISTORY_DAYS = 30     # how many past days the dashboard can show hour by hour
 
 
 def target_date(frame: pd.DataFrame):
@@ -107,6 +108,27 @@ def _hours(frame: pd.DataFrame, archived: pd.DataFrame, day, area: str) -> list[
     ]
 
 
+def history(frame: pd.DataFrame, archived: pd.DataFrame, day, days: int = HISTORY_DAYS) -> dict:
+    """Hour by hour for the `days` days before `day` and `day` itself, per area.
+
+    Each hour is [time, price, our forecast, measured]; missing values are null.
+    """
+    first = day - pd.Timedelta(days=days)
+    rows = frame[(frame["date_local"] >= first) & (frame["date_local"] <= day)]
+    rows = rows.merge(archived[KEYS + ["co2_pred"]], on=KEYS, how="left").sort_values("time_utc")
+
+    def num(v):
+        return None if pd.isna(v) else round(float(v), 1)
+
+    out: dict = {}
+    for (date, area), g in rows.groupby(["date_local", "price_area"]):
+        out.setdefault(str(date), {})[area] = [
+            [r.time_local.strftime("%H:%M"), num(r.price_eur_mwh), num(r.co2_pred), num(r.co2)]
+            for r in g.itertuples()
+        ]
+    return out
+
+
 def site_data(frame: pd.DataFrame, archived: pd.DataFrame, day) -> dict:
     """Everything the dashboard shows, as plain JSON."""
     today = day - pd.Timedelta(days=1)
@@ -129,6 +151,7 @@ def site_data(frame: pd.DataFrame, archived: pd.DataFrame, day) -> dict:
         "tomorrow": str(day),
         "measured_until_utc": measured["time_utc"].max().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "areas": areas,
+        "days": history(frame, archived, day),
         "quality": quality(frame, archived),
         "evaluation": evaluation,
     }
@@ -142,7 +165,7 @@ def main(data_dir: Path = DATA_DIR) -> None:
     archived = archive(new)
     data = site_data(frame, archived, day)
     SITE_DATA.parent.mkdir(parents=True, exist_ok=True)
-    SITE_DATA.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    SITE_DATA.write_text(json.dumps(data, separators=(",", ":")) + "\n", encoding="utf-8")
     for area, a in data["areas"].items():
         print(f"{area} {day}: greenest {', '.join(a['greenest'])}; cheapest {', '.join(a['cheapest'])}")
     print(f"wrote {SITE_DATA.relative_to(ROOT)} and {PREDICTIONS.relative_to(ROOT)}")

@@ -6,7 +6,7 @@ import pytest
 
 from dkpower.features import FEATURES, MIN_LAG, add_features, hourly_table, issue_time
 from dkpower.model import scores, years
-from dkpower.predict import archive, best_hours, target_date
+from dkpower.predict import archive, best_hours, history, target_date
 
 AREAS = ["DK1", "DK2"]
 
@@ -130,3 +130,21 @@ def test_archive_never_overwrites_a_published_forecast(tmp_path):
     second = first.assign(co2_pred=[99.0, 99.0])
     both = archive(second, path)
     assert both["co2_pred"].tolist() == [10.0, 11.0]
+
+
+def test_history_has_every_day_hour_by_hour():
+    gen, fc, prices = synthetic(days=10, forecast_days=1)
+    table = hourly_table(gen, fc, prices)
+    table["time_local"] = table["time_utc"].dt.tz_convert("Europe/Copenhagen")
+    day = target_date(table)
+    t = table[table["date_local"] == day]
+    archived = t[["time_utc", "price_area"]].assign(co2_pred=50.0)
+
+    days = history(table, archived, day, days=3)
+    assert list(days) == ["2026-01-08", "2026-01-09", "2026-01-10", "2026-01-11"]
+    tomorrow = days["2026-01-11"]["DK1"]
+    assert len(tomorrow) == 24
+    time, price, pred, actual = tomorrow[0]
+    assert time == "00:00" and price is not None and pred == 50.0 and actual is None
+    past = days["2026-01-08"]["DK2"][5]
+    assert past[2] is None and past[3] is not None   # measured, but no forecast was archived
