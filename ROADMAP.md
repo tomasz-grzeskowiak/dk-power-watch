@@ -39,9 +39,9 @@ Predict tomorrow's hourly `CO2PerkWh` per price area, as if it were 18:00 today.
 - [x] `dkpower/predict.py`: load the latest data, predict tomorrow, write `site/data/latest.json`.
 - [x] Add a prediction step to the daily workflow.
 - [x] `site/index.html`: today and tomorrow per hour, greenest hours highlighted, last update time.
-- [ ] Publish with GitHub Pages from the workflow (same as the portfolio).
+- [x] Publish with GitHub Pages from the workflow (same as the portfolio).
 - [x] Final README: link to the dashboard, results.
-- [ ] A dashboard screenshot in the README (after the first deploy).
+- [x] Dashboard screenshots in the README (after the first deploy).
 - [ ] Add the project to the portfolio and write a LinkedIn post.
 
 ## Before an interview
