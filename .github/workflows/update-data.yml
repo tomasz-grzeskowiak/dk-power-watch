@@ -55,6 +55,7 @@ jobs:
             echo "No new data."
           else
             git commit -m "Update data $(date -u +%Y-%m-%d)"
+            git pull --rebase   # someone may have pushed while the job was running
             git push
           fi
 
