@@ -310,9 +310,6 @@ const NS = "http://www.w3.org/2000/svg";
 const tip = $("#tip");
 const AREA_NAME = { DK1: "West Denmark", DK2: "East Denmark" };
 const WINDOW = 3;
-// From notebook 02, test year 2026: share of the possible CO2 saving got by following our best
-// 3-hour block, and how often that block overlapped the truly best one by at least 2 hours.
-const TEST_SKILL = { DK1: { saving: 90, right: 62 }, DK2: { saving: 80, right: 50 } };
 const state = { area: "DK1", day: null, view: "both", heat: "co2" };
 try { Object.assign(state, JSON.parse(localStorage.getItem("dpw") || "{}"), { day: null }); } catch (e) {}
 let DATA = null, DAYS = [], FIRST_FORECAST = null;
@@ -602,13 +599,37 @@ function renderWhy() {
   $("#overlap-text").textContent = `On ${day} in ${AREA_NAME[state.area]}, the three cleanest single hours are expected at ${a.greenest.join(", ")} and the three cheapest at ${a.cheapest.join(", ")}: ${both.length === 0 ? "no hour is in both lists." : both.length === 1 ? "one hour is in both lists." : `${both.length} hours are in both lists.`}`;
 }
 
+// The same measure as best_hours_skill in dkpower/model.py, on the live record: days in the
+// data that have both our published forecast and measured values for (almost) every hour.
+// saving: share of the possible CO2 saving (truly best block against the day's average) that
+// following our best block gives; right: days on which our block overlaps the best by 2+ hours.
+function liveSkill(area) {
+  let got = 0, possible = 0, right = 0, days = 0;
+  const roll = (xs) => xs.map((_, i) => i < WINDOW - 1 ? Infinity : mean(xs.slice(i - WINDOW + 1, i + 1)));
+  const argmin = (xs) => xs.indexOf(Math.min(...xs));
+  for (const d of DAYS) {
+    const h = hoursOf(d, area).filter((x) => x.pred != null && x.actual != null);
+    if (h.length < 20) continue;
+    const actual = roll(h.map((x) => x.actual)), ours = argmin(roll(h.map((x) => x.pred))), best = argmin(actual);
+    const avg = mean(h.map((x) => x.actual));
+    got += avg - actual[ours]; possible += avg - actual[best];
+    right += Math.abs(ours - best) <= 1; days += 1;
+  }
+  return { days, right, saving: possible > 0 ? 100 * got / possible : null };
+}
+
 function renderAccuracy() {
   const ev = DATA.evaluation;
   if (ev) {
     const t = ev.test_mae, gb = t["gradient boosting, retrained weekly"][state.area], nv = t["same hour 2 days earlier"][state.area];
-    const s = TEST_SKILL[state.area];
-    $("#eval-text").innerHTML = `If you use power in the best 3 hours this page shows, you get about <b>${s.saving} % of the CO₂ saving</b> that perfect knowledge of the next day would give, compared with using it at a random time of day (${AREA_NAME[state.area]}). ` +
-      `On ${s.right} % of days our best hours were the truly best ones (at least 2 of the 3 hours), and on most other days they were almost as clean. ` +
+    const s = (ev.test_best_hours || {})["gradient boosting, retrained weekly"]?.[state.area];
+    const live = liveSkill(state.area);
+    $("#eval-text").innerHTML = (s ? `If you use power in the best 3 hours this page shows, you get about <b>${fmt(s.saving)} % of the CO₂ saving</b> that perfect knowledge of the next day would give, compared with using it at a random time of day (${AREA_NAME[state.area]}, test year). ` +
+      `On ${fmt(s.right)} % of days our best hours were the truly best ones (at least 2 of the 3 hours), and on most other days they were almost as clean. ` : "") +
+      (live.days ? `<br><br><b>Live record</b>, the forecasts as published here, last ${live.days} day${live.days > 1 ? "s" : ""}: ` +
+        `${live.saving == null ? "no difference between the hours to save" : `<b>${fmt(live.saving)} %</b> of the possible saving`}, best hours right on ${live.right} of ${live.days} day${live.days > 1 ? "s" : ""}.` +
+        (live.days < 14 ? " Few days so far, so this number still jumps around." : "")
+        : `<br><br><b>Live record:</b> starts with the first day that has both our published forecast and measured values, and fills up day by day.`) +
       `<br><br>Hour by hour the forecast is off by <b>${fmt(gb, 1)} g CO₂/kWh</b> on average; simply assuming "same as two days earlier" is off by ${fmt(nv, 1)} g/kWh. ` +
       `Single values can be off, but what matters here is the order of the hours within a day, and that is mostly right. ` +
       `<span class="sub">Tested on every day from ${ev.periods.test[0]} to ${ev.periods.test[1]}, each time with only the data available the evening before; see <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch/blob/main/notebooks/02_model.ipynb">notebook 02</a>.</span>`;
