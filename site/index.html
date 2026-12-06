@@ -310,6 +310,9 @@ const NS = "http://www.w3.org/2000/svg";
 const tip = $("#tip");
 const AREA_NAME = { DK1: "West Denmark", DK2: "East Denmark" };
 const WINDOW = 3;
+// From notebook 02, test year 2026: share of the possible CO2 saving got by following our best
+// 3-hour block, and how often that block overlapped the truly best one by at least 2 hours.
+const TEST_SKILL = { DK1: { saving: 90, right: 62 }, DK2: { saving: 80, right: 50 } };
 const state = { area: "DK1", day: null, view: "both", heat: "co2" };
 try { Object.assign(state, JSON.parse(localStorage.getItem("dpw") || "{}"), { day: null }); } catch (e) {}
 let DATA = null, DAYS = [], FIRST_FORECAST = null;
@@ -603,7 +606,12 @@ function renderAccuracy() {
   const ev = DATA.evaluation;
   if (ev) {
     const t = ev.test_mae, gb = t["gradient boosting, retrained weekly"][state.area], nv = t["same hour 2 days earlier"][state.area];
-    $("#eval-text").innerHTML = `The model was tested on every day from ${ev.periods.test[0]} to ${ev.periods.test[1]}, each time using only data available the evening before. In ${AREA_NAME[state.area]} its forecast was off by <b>${fmt(gb)} g CO₂/kWh</b> per hour on average. Simply assuming "same as two days earlier" was off by ${fmt(nv)} g/kWh, so the model makes about <b>${pctLess(gb, nv)} % smaller errors</b>.`;
+    const s = TEST_SKILL[state.area];
+    $("#eval-text").innerHTML = `If you use power in the best 3 hours this page shows, you get about <b>${s.saving} % of the CO₂ saving</b> that perfect knowledge of the next day would give, compared with using it at a random time of day (${AREA_NAME[state.area]}). ` +
+      `On ${s.right} % of days our best hours were the truly best ones (at least 2 of the 3 hours), and on most other days they were almost as clean. ` +
+      `<br><br>Hour by hour the forecast is off by <b>${fmt(gb, 1)} g CO₂/kWh</b> on average; simply assuming "same as two days earlier" is off by ${fmt(nv, 1)} g/kWh. ` +
+      `Single values can be off, but what matters here is the order of the hours within a day, and that is mostly right. ` +
+      `<span class="sub">Tested on every day from ${ev.periods.test[0]} to ${ev.periods.test[1]}, each time with only the data available the evening before; see <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch/blob/main/notebooks/02_model.ipynb">notebook 02</a>.</span>`;
     $("#eval-table").innerHTML = "<table><tr><th>Method (test period)</th><th>West (DK1)</th><th>East (DK2)</th></tr>" +
       Object.entries(t).map(([m, s]) => `<tr><td>${m}</td><td>${fmt(s.DK1, 1)}</td><td>${fmt(s.DK2, 1)}</td></tr>`).join("") + "</table>";
   }
