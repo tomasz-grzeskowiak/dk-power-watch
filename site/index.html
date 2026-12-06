@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Danish Power Watch</title>
+<meta name="description" content="When is Danish electricity greenest and cheapest tomorrow? A daily CO2 forecast per hour for DK1 and DK2, next to the day-ahead price.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300a888'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='white'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f6f4;
+    --surface: #ffffff;
+    --text: #191919;
+    --text-2: #666666;
+    --line: #e4e4e0;
+    --bar: #c9c9c4;
+    --green: #00b894;      /* greenest hours */
+    --cheap: #f47230;      /* cheapest hours */
+    --forecast: #257de0;   /* our forecast */
+    --actual: #191919;     /* measured */
+    --naive: #9c9c9c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #111111; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
+      --line: #2e2e2e; --bar: #4a4a4a; --green: #00a888; --cheap: #e76624;
+      --forecast: #338ced; --actual: #efefef; --naive: #777777;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #111111; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
+    --line: #2e2e2e; --bar: #4a4a4a; --green: #00a888; --cheap: #e76624;
+    --forecast: #338ced; --actual: #efefef; --naive: #777777;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
+  h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
+  .lede { color: var(--text-2); margin: 4px 0 0; max-width: 60ch; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  .sub { color: var(--text-2); font-size: 13px; margin: 0 0 12px; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
+  .seg button {
+    border: 0; background: none; color: var(--text-2); padding: 6px 14px; font: inherit; cursor: pointer;
+  }
+  .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
+  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .tile .label { color: var(--text-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .tile .note { color: var(--text-2); font-size: 13px; }
+  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  svg { display: block; width: 100%; height: auto; overflow: visible; }
+  svg text { fill: var(--text-2); font-size: 11px; font-family: inherit; }
+  .grid line { stroke: var(--line); }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--text-2); margin: 4px 0 8px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch-line { width: 16px; height: 2px; display: inline-block; border-radius: 1px; }
+  .tip {
+    position: fixed; pointer-events: none; background: var(--text); color: var(--surface);
+    padding: 6px 9px; border-radius: 6px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity .1s;
+    font-variant-numeric: tabular-nums; z-index: 10; white-space: nowrap;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--text-2); font-weight: 500; }
+  details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-top: 8px; }
+  footer { color: var(--text-2); font-size: 13px; margin-top: 32px; }
+  a { color: var(--forecast); }
+  .empty { color: var(--text-2); font-size: 14px; padding: 12px 0; }
+  .theme { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Danish Power Watch</h1>
+      <p class="lede">When is electricity in Denmark greenest and cheapest tomorrow? A daily forecast of CO<sub>2</sub> per kWh for every hour, next to the known day-ahead price.</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <div class="seg" role="group" aria-label="Price area">
+        <button data-area="DK1" aria-pressed="true" title="West Denmark (Jutland, Funen)">DK1 · West</button>
+        <button data-area="DK2" aria-pressed="false" title="East Denmark (Zealand, Copenhagen)">DK2 · East</button>
+      </div>
+      <button class="theme" id="theme" aria-label="Toggle dark mode">◐</button>
+    </div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <section class="card">
+    <h2 id="tomorrow-title">Forecast</h2>
+    <p class="sub">Forecast CO<sub>2</sub> intensity per hour (g/kWh), Danish time. The three greenest hours are highlighted.</p>
+    <div id="co2-chart"></div>
+    <h2 style="margin-top:20px">Day-ahead price</h2>
+    <p class="sub">Wholesale price per hour (EUR/MWh), without grid tariffs and taxes. The three cheapest hours are highlighted.</p>
+    <div id="price-chart"></div>
+    <details>
+      <summary>Show as table</summary>
+      <div id="tomorrow-table"></div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2 id="today-title">The day before: forecast vs. measured</h2>
+    <p class="sub">Our forecast, made the evening before, and the measured CO<sub>2</sub> intensity so far (preliminary data).</p>
+    <div class="legend">
+      <span><i class="swatch-line" style="background:var(--forecast)"></i>Forecast</span>
+      <span><i class="swatch-line" style="background:var(--actual)"></i>Measured</span>
+    </div>
+    <div id="today-chart"></div>
+  </section>
+
+  <section class="card">
+    <h2>How good is the forecast?</h2>
+    <p class="sub" id="eval-text"></p>
+    <div id="eval-table"></div>
+    <h2 style="margin-top:20px">Live record</h2>
+    <p class="sub">Mean absolute error per day (g/kWh) of the forecasts as they were published, compared with the naive guess "same hour two days earlier".</p>
+    <div class="legend">
+      <span><i class="swatch-line" style="background:var(--forecast)"></i>Our forecast</span>
+      <span><i class="swatch-line" style="background:var(--naive)"></i>Same hour two days earlier</span>
+    </div>
+    <div id="quality-chart"></div>
+  </section>
+
+  <footer>
+    <p id="updated"></p>
+    <p>Data: Energinet, <a href="https://www.energidataservice.dk">Energi Data Service</a> (CC BY 4.0). Model and code: <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch">github.com/tomasz-grzeskowiak/dk-power-watch</a>. Made by <a href="https://tomasz-grzeskowiak.github.io/">Tomasz Grześkowiak</a>.</p>
+  </footer>
+</main>
+<div class="tip" id="tip" role="tooltip"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const NS = "http://www.w3.org/2000/svg";
+const tip = $("#tip");
+let DATA = null;
+let AREA = "DK1";
+try { AREA = localStorage.getItem("area") || "DK1"; } catch (e) {}
+
+function el(name, attrs = {}, parent) {
+  const n = document.createElementNS(NS, name);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+function showTip(evt, html) {
+  tip.innerHTML = html; tip.style.opacity = 1;
+  const x = Math.min(evt.clientX + 12, window.innerWidth - tip.offsetWidth - 8);
+  tip.style.left = x + "px"; tip.style.top = (evt.clientY - tip.offsetHeight - 10) + "px";
+}
+function hideTip() { tip.style.opacity = 0; }
+const fmt = (v, d = 0) => v == null ? "–" : v.toFixed(d);
+function niceMax(v) {
+  const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+}
+
+// Bar chart for one day: one bar per hour, highlighted hours in `color`.
+function barChart(target, hours, key, highlight, color, unit, digits) {
+  target.innerHTML = "";
+  const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 200, L = 36, R = 6, T = 8, B = 24;
+  const vals = hours.map((h) => h[key]).filter((v) => v != null);
+  if (!vals.length) { target.innerHTML = '<p class="empty">No data yet.</p>'; return; }
+  const lo = Math.min(0, ...vals), hi = niceMax(Math.max(...vals));
+  const y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
+  const bw = (W - L - R) / hours.length;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${key} per hour` }, target);
+  const g = el("g", { class: "grid" }, svg);
+  for (let i = 0; i <= 4; i++) {
+    const v = lo + (hi - lo) * i / 4, yy = y(v);
+    el("line", { x1: L, x2: W - R, y1: yy, y2: yy }, g);
+    el("text", { x: L - 6, y: yy + 4, "text-anchor": "end" }, svg).textContent = Math.round(v);
+  }
+  hours.forEach((h, i) => {
+    const x = L + i * bw;
+    if (i % (W < 600 ? 6 : 3) === 0) el("text", { x: x + bw / 2, y: H - 6, "text-anchor": "middle" }, svg).textContent = h.time;
+    const v = h[key];
+    if (v == null) return;
+    const hit = highlight.includes(h.time);
+    const top = y(Math.max(v, 0)), bot = y(Math.min(v, 0));
+    const r = Math.min(4, (bw - 2) / 2);
+    el("rect", { x: x + 1, y: top, width: bw - 2, height: Math.max(bot - top, 1), rx: r,
+                 fill: hit ? color : "var(--bar)" }, svg);
+    const hitbox = el("rect", { x, y: T, width: bw, height: H - T - B, fill: "transparent" }, svg);
+    hitbox.addEventListener("mousemove", (e) => showTip(e, `<b>${h.time}</b> · ${fmt(v, digits)} ${unit}${hit ? "<br>" + (key === "co2_pred" ? "one of the greenest hours" : "one of the cheapest hours") : ""}`));
+    hitbox.addEventListener("mouseleave", hideTip);
+  });
+  el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), stroke: "var(--text-2)", "stroke-width": 1 }, svg);
+}
+
+// Line chart with several series sharing one y axis.
+function lineChart(target, labels, series, unit, labelEvery = 3) {
+  target.innerHTML = "";
+  const all = series.flatMap((s) => s.values).filter((v) => v != null);
+  if (!all.length) { target.innerHTML = '<p class="empty">No data yet.</p>'; return; }
+  const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 200, L = 36, R = 6, T = 8, B = 24;
+  const hi = niceMax(Math.max(...all));
+  const step = (W - L - R) / Math.max(labels.length - 1, 1);
+  const x = (i) => L + i * step, y = (v) => T + (H - T - B) * (hi - v) / hi;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img" }, target);
+  const g = el("g", { class: "grid" }, svg);
+  for (let i = 0; i <= 4; i++) {
+    const v = hi * i / 4;
+    el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v) }, g);
+    el("text", { x: L - 6, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = Math.round(v);
+  }
+  labels.forEach((t, i) => {
+    if (i % (W < 600 ? labelEvery * 2 : labelEvery) === 0) el("text", { x: x(i), y: H - 6, "text-anchor": "middle" }, svg).textContent = t;
+  });
+  for (const s of series) {
+    let d = "", pen = false;
+    s.values.forEach((v, i) => {
+      if (v == null) { pen = false; return; }
+      d += (pen ? "L" : "M") + x(i).toFixed(1) + "," + y(v).toFixed(1); pen = true;
+    });
+    el("path", { d, fill: "none", stroke: s.color, "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }, svg);
+  }
+  const cross = el("line", { y1: T, y2: H - B, stroke: "var(--text-2)", "stroke-dasharray": "3 3", opacity: 0 }, svg);
+  const dots = series.map((s) => el("circle", { r: 4, fill: s.color, stroke: "var(--surface)", "stroke-width": 2, opacity: 0 }, svg));
+  const hit = el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "transparent" }, svg);
+  hit.addEventListener("mousemove", (e) => {
+    const box = svg.getBoundingClientRect();
+    const px = (e.clientX - box.left) * W / box.width;
+    const i = Math.max(0, Math.min(labels.length - 1, Math.round((px - L) / step)));
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("opacity", 1);
+    series.forEach((s, k) => {
+      const v = s.values[i];
+      dots[k].setAttribute("opacity", v == null ? 0 : 1);
+      if (v != null) { dots[k].setAttribute("cx", x(i)); dots[k].setAttribute("cy", y(v)); }
+    });
+    showTip(e, `<b>${labels[i]}</b><br>` + series.map((s) => `${s.name}: ${fmt(s.values[i], 1)} ${unit}`).join("<br>"));
+  });
+  hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("opacity", 0); dots.forEach((d) => d.setAttribute("opacity", 0)); });
+}
+
+function tile(label, value, note, color) {
+  return `<div class="tile"><div class="label">${color ? `<i class="dot" style="background:${color}"></i>` : ""}${label}</div>
+          <div class="value">${value}</div><div class="note">${note}</div></div>`;
+}
+
+function render() {
+  const a = DATA.areas[AREA];
+  document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.area === AREA));
+  const day = new Date(DATA.tomorrow + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  $("#tomorrow-title").textContent = `Forecast for ${day}`;
+  const short = new Date(DATA.tomorrow + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+  const co2 = a.tomorrow.map((h) => h.co2_pred).filter((v) => v != null);
+  const prices = a.tomorrow.map((h) => h.price_eur_mwh).filter((v) => v != null);
+  const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length;
+  $("#tiles").innerHTML =
+    tile(`Greenest hours, ${short}`, a.greenest.join(", "), `forecast ${fmt(Math.min(...co2))}–${fmt(Math.max(...co2))} g CO₂/kWh during the day`, "var(--green)") +
+    tile(`Cheapest hours, ${short}`, a.cheapest.join(", "), `price ${fmt(Math.min(...prices))}–${fmt(Math.max(...prices))} EUR/MWh during the day`, "var(--cheap)") +
+    tile(`Average, ${short}`, `${fmt(mean(co2))} g/kWh`, `day-ahead price ${fmt(mean(prices))} EUR/MWh on average`);
+
+  barChart($("#co2-chart"), a.tomorrow, "co2_pred", a.greenest, "var(--green)", "g CO₂/kWh", 0);
+  barChart($("#price-chart"), a.tomorrow, "price_eur_mwh", a.cheapest, "var(--cheap)", "EUR/MWh", 1);
+  $("#tomorrow-table").innerHTML = "<table><tr><th>Hour</th><th>CO₂ forecast (g/kWh)</th><th>Price (EUR/MWh)</th></tr>" +
+    a.tomorrow.map((h) => `<tr><td>${h.time}</td><td>${fmt(h.co2_pred)}</td><td>${fmt(h.price_eur_mwh, 1)}</td></tr>`).join("") + "</table>";
+
+  lineChart($("#today-chart"), a.today.map((h) => h.time), [
+    { name: "Forecast", color: "var(--forecast)", values: a.today.map((h) => h.co2_pred) },
+    { name: "Measured", color: "var(--actual)", values: a.today.map((h) => h.co2_actual) },
+  ], "g/kWh");
+
+  const q = DATA.quality.filter((r) => r.area === AREA);
+  if (q.length < 2) {
+    $("#quality-chart").innerHTML = `<p class="empty">The live record starts with the first published forecasts and fills up day by day.${q.length ? ` So far: ${q[0].date}, error ${q[0].model_mae} g/kWh (naive ${q[0].naive_mae}).` : ""}</p>`;
+  } else {
+    lineChart($("#quality-chart"), q.map((r) => r.date.slice(5)), [
+      { name: "Our forecast", color: "var(--forecast)", values: q.map((r) => r.model_mae) },
+      { name: "Two days earlier", color: "var(--naive)", values: q.map((r) => r.naive_mae) },
+    ], "g/kWh", Math.max(1, Math.ceil(q.length / 8)));
+  }
+
+  const ev = DATA.evaluation;
+  if (ev) {
+    const t = ev.test_mae, gb = t["gradient boosting, retrained weekly"][AREA], nv = t["same hour 2 days earlier"][AREA];
+    $("#eval-text").innerHTML = `Back-tested on ${ev.periods.test[0]} – ${ev.periods.test[1]}, every hour forecast only with data available the evening before: in ${AREA} the forecast is off by <b>${fmt(gb, 1)} g/kWh</b> on average, against ${fmt(nv, 1)} g/kWh for the naive guess "same hour two days earlier" (${fmt(100 * (1 - gb / nv))} % lower error).`;
+    $("#eval-table").innerHTML = "<table><tr><th>Method (test period)</th><th>DK1</th><th>DK2</th></tr>" +
+      Object.entries(t).map(([m, s]) => `<tr><td>${m}</td><td>${fmt(s.DK1, 1)}</td><td>${fmt(s.DK2, 1)}</td></tr>`).join("") + "</table>";
+  }
+  const upd = new Date(DATA.generated_utc);
+  $("#updated").textContent = `Updated ${upd.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}. Measured data until ${new Date(DATA.measured_until_utc).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.`;
+}
+
+document.querySelectorAll(".seg button").forEach((b) => b.addEventListener("click", () => {
+  AREA = b.dataset.area;
+  try { localStorage.setItem("area", AREA); } catch (e) {}
+  render();
+}));
+$("#theme").addEventListener("click", () => {
+  const dark = document.documentElement.dataset.theme
+    ? document.documentElement.dataset.theme === "dark"
+    : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "light" : "dark";
+});
+
+let resizeTimer;
+window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => DATA && render(), 150); });
+
+fetch("data/latest.json", { cache: "no-cache" })
+  .then((r) => r.json())
+  .then((d) => { DATA = d; render(); })
+  .catch(() => { $("#tiles").innerHTML = '<p class="empty">Could not load the forecast data.</p>'; });
+</script>
+</body>
+</html>

@@ -2,7 +2,9 @@ name: Update data
 
 on:
   schedule:
-    - cron: "17 5 * * *"   # every day at 05:17 UTC
+    # Every evening at 18:17 UTC = 19:17 / 20:17 Danish time, after Energinet
+    # publishes the day-ahead wind and solar forecast for tomorrow at 18:00.
+    - cron: "17 18 * * *"
   workflow_dispatch:
     inputs:
       since:
@@ -39,7 +41,12 @@ jobs:
             python -m dkpower.update
           fi
 
+      - name: Forecast tomorrow
+        id: predict
+        run: python -m dkpower.predict
+
       - name: Commit changes
+        if: ${{ !cancelled() }}   # keep the new data even if the forecast failed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -50,3 +57,21 @@ jobs:
             git commit -m "Update data $(date -u +%Y-%m-%d)"
             git push
           fi
+
+      - uses: actions/upload-pages-artifact@v4
+        if: ${{ steps.predict.outcome == 'success' }}
+        with:
+          path: site
+
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
