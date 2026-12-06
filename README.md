@@ -1,15 +1,78 @@
 # Danish Power Watch
 
-When is Danish electricity greenest and cheapest, and can we predict it a day ahead?
+**When is electricity in Denmark cleanest and cheapest tomorrow?** Every evening this project forecasts the CO2 emissions of each hour of the next day, puts them next to the known electricity price and publishes the best hours on a small website. It is built on open data from Energinet, the Danish transmission system operator, and runs by itself on GitHub.
 
-A data project on open data from Energinet, the Danish transmission system operator: wind and solar production, consumption, exchange with neighbouring countries, CO2 per kWh and day-ahead prices for the two Danish price areas, DK1 (west) and DK2 (east).
-
-**Live dashboard:** [tomasz-grzeskowiak.github.io/dk-power-watch](https://tomasz-grzeskowiak.github.io/dk-power-watch/): the best hours to use power tomorrow, CO2 and price hour by hour for any of the last 30 days, and a 30-day heat map. Updated every evening.
+**Live dashboard: [tomasz-grzeskowiak.github.io/dk-power-watch](https://tomasz-grzeskowiak.github.io/dk-power-watch/)**, updated every evening.
 
 [![Tests](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/tests.yml/badge.svg)](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/tests.yml)
 [![Update data](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/update-data.yml/badge.svg)](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/update-data.yml)
 
-## Results
+![The dashboard: tomorrow's best hours, then CO2 and price hour by hour](docs/screenshots/dashboard.png)
+
+## Why
+
+In 2025 Danish wind turbines and solar panels produced as much electricity as 59 % of what Denmark used. Because the wind changes from hour to hour, so do the price and the CO2 of the power: on a typical day in West Denmark in 2025 the dirtiest hour emitted about five times as much CO2 per kWh as the cleanest one, and the most expensive hour cost about three times as much as the cheapest. On one day in four the price even dropped to zero or below.
+
+A lot of electricity use can wait a few hours: charging an electric car, a heat pump heating the water tank, a dishwasher or a washing machine. Moving it to the right hours saves money and CO2 at the same time. But only half of what you need to know is public in advance:
+
+- **The price** of every hour of tomorrow is known from the early afternoon, when the day-ahead auction closes.
+- **How clean** each hour will be is not. Energinet publishes its own CO2 prognosis, but it uses a different method and is revised during the day, so its stored history is not the forecast as it was first published and cannot be checked fairly (see [Limitations](#limitations)).
+
+So this project does three things:
+
+1. **Explains** with seven years of data how Danish power changed and why price and CO2 move together (the [results](#results-what-the-data-shows)).
+2. **Forecasts** tomorrow's CO2 per kWh for every hour, at 18:00 the evening before, with a machine-learning model that is tested honestly on a year it has never seen.
+3. **Publishes** the answer every evening as one clear sentence, "the best time to use electricity tomorrow is 21:00–24:00", and keeps a public record of how good each forecast turned out to be.
+
+## What the dashboard shows
+
+**The answer at the top.** For the selected day: the best 3 hours in a row, how much cleaner and cheaper they are than the day's average, and the worst time. For past days it shows the best time as measured, and whether our forecast from the evening before picked it.
+
+**Hour by hour.** A strip with one square per hour, from green (best hour of the day) to red (worst), for CO2, price and both together. Below it, CO2 and price get their own cards with a bar chart. A day switcher (yesterday, today, tomorrow, and back through the last 30 days) controls the whole page.
+
+**The last 30 days** as a heat map: every row a day, every square an hour. Windy days show up as green rows. Clicking a day opens it above.
+
+![The last 30 days: CO2 per hour in West Denmark](docs/screenshots/history.png)
+
+**How good is the forecast?** The test results in plain words, and a live record that compares every published forecast with what was measured afterwards. **Where the data comes from** links every dataset and explains the words used on the page.
+
+The page works on a phone and has a dark mode.
+
+<p>
+  <img src="docs/screenshots/phone.png" alt="The dashboard on a phone" width="260">
+  &nbsp;
+  <img src="docs/screenshots/dark.png" alt="Hour by hour in dark mode" width="560">
+</p>
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Energi Data Service API] -->|every evening, GitHub Actions| B[data/raw<br/>monthly CSV files]
+    B --> C[Notebooks<br/>analysis]
+    B --> D[Model<br/>retrained daily]
+    D --> E[data/predictions.csv<br/>published forecasts]
+    D --> F[Dashboard<br/>GitHub Pages]
+```
+
+One day in the life of the project (Danish time):
+
+| When | What happens |
+|---|---|
+| Early afternoon | The day-ahead auction sets tomorrow's price for every hour. |
+| 18:00 | Energinet publishes its wind and solar forecast for tomorrow, the most important input of the model. |
+| 19:17 (20:17 in summer) | A GitHub Action downloads the last 60 days of data, retrains the model on the last two years, forecasts every hour of tomorrow, stores the forecast for good in `data/predictions.csv`, and publishes the dashboard to GitHub Pages. |
+| The days after | Measured values come in. The dashboard compares them with the forecast as it was published. |
+
+Details:
+
+1. **Collect** (`python -m dkpower.update`): downloads the last 60 days and commits new or corrected data. Re-downloading recent days matters because Energinet replaces its first, live-based figures (`Initial`) with settlement data (`Preliminary`) only about a month later.
+2. **Predict** (`python -m dkpower.predict`): retrains the model on the last two years and forecasts every hour of tomorrow. A forecast that has been published is never changed.
+3. **Show**: `site/index.html` is one static HTML file with plain JavaScript and SVG charts, no framework and no server. It reads `site/data/latest.json`: tomorrow, the last 30 days hour by hour, the test results and the live record.
+
+The whole thing costs nothing to run: the data is open, and GitHub Actions and GitHub Pages are free for public repositories.
+
+## Results: what the data shows
 
 Analysis period for the findings: the complete years 2019–2025, which are final data and will not change. Details in [`notebooks/01_explore.ipynb`](notebooks/01_explore.ipynb).
 
@@ -50,26 +113,25 @@ Mean absolute error on the test period (1 January – 6 December 2026), g CO2/kW
 | Gradient boosting, trained once on 2024–2025 | 25.5 | 11.4 |
 | **Gradient boosting, retrained weekly** | **15.5** | **10.8** |
 
-The retrained model halves the error of the best naive forecast (−56 % in DK1, −45 % in DK2). What matters on the dashboard is picking the best hours: using power in the 3-hour block the model picks gives **90 % (DK1) and 80 % (DK2) of the possible CO2 saving** against a random time of day (the naive forecast: 57 % and 44 %). The dashboard computes the same measure for its live record. The most useful features are recent coal production, the onshore wind and solar forecasts, and the day-ahead price.
+The retrained model halves the error of the best naive forecast (−56 % in DK1, −45 % in DK2). The most useful features are recent coal production, the onshore wind and solar forecasts, and the day-ahead price.
+
+**What matters on the dashboard is picking the best hours**, not hitting every value to the gram. Using power in the 3-hour block the model picks gives **90 % (DK1) and 80 % (DK2) of the possible CO2 saving** compared with a random time of day; the naive forecast gets 57 % and 44 %. On 62 % (DK1) and 50 % (DK2) of days the model's block is the truly best one, and on most other days it is almost as clean. The dashboard computes the same measure for its live record. More measures (R², rank correlation within a day, regret) in notebook 02.
 
 ![Forecast vs. measured, one week](reports/figures/model_week.png)
 
-Limitations: 2026 is still preliminary data. Energinet's own CO2 prognosis (`CO2EmisProg`) is not used as a baseline: it uses a different method (about 85 g/kWh on average in 2026, against 48 g/kWh here) and is revised during the day, so its history is not the forecast as published. The dashboard therefore keeps its own **live record**: every published forecast is stored in [`data/predictions.csv`](data/predictions.csv) and never changed, and compared with the measured values.
+### Limitations
 
-## How it works
+- 2026 is still preliminary data and can change slightly when Energinet publishes final figures.
+- Energinet's own CO2 prognosis (`CO2EmisProg`) is not used as a baseline: it uses a different method (about 85 g/kWh on average in 2026, against 48 g/kWh here) and is revised during the day, so its history is not the forecast as published. The dashboard therefore keeps its own **live record**: every published forecast is stored in [`data/predictions.csv`](data/predictions.csv), never changed, and compared with the measured values.
+- Retraining every week was added after looking at the test year once (the first model drifted as the power system got cleaner). It was then checked on the validation year too, where it also helps. Notebook 02 says this openly.
 
-```mermaid
-flowchart LR
-    A[Energi Data Service API] -->|every evening, GitHub Actions| B[data/raw<br/>monthly CSV files]
-    B --> C[Notebooks<br/>analysis]
-    B --> D[Model<br/>retrained daily]
-    D --> E[data/predictions.csv<br/>published forecasts]
-    D --> F[Dashboard<br/>GitHub Pages]
-```
+## Design choices
 
-1. **Collect:** a GitHub Action runs every evening at 18:17 UTC, downloads the last 60 days and commits new or corrected data. Re-downloading recent days matters because Energinet replaces its first, live-based figures (`Initial`) with settlement data (`Preliminary`) only about a month later.
-2. **Predict:** the same job retrains the model on the last two years and forecasts every hour of tomorrow (`python -m dkpower.predict`).
-3. **Show:** the job publishes `site/` with the new forecast to GitHub Pages.
+- **No look into the future.** The forecast for a day only uses what is known at 18:00 the day before. Lags are at least 48 hours, and a test proves that changing later data changes no feature.
+- **Honest evaluation.** A split by time, a test year that was not used for any choice, simple baselines to beat, and a public record of every forecast as it was published.
+- **A measure that fits the use.** Besides the usual error per hour, the model is judged on what the dashboard does with it: picking the best hours.
+- **Fixed findings.** The analysis uses complete, final years (2019–2025), so its numbers do not move when new data comes in.
+- **Small and free to run.** Python with pandas and scikit-learn, CSV files in the repository, one static HTML page, GitHub Actions and GitHub Pages.
 
 ## Data
 
@@ -114,6 +176,7 @@ dkpower/          download, store and combine the data; features, model, daily f
   predict.py      daily forecast, archive of published forecasts, dashboard data
 data/raw/         the downloaded data, updated daily
 data/predictions.csv   every published forecast
+docs/screenshots/ the pictures in this README
 notebooks/        01 exploration and findings, 02 model
 reports/          figures and evaluation.json
 site/             the dashboard (static HTML, reads data/latest.json)
