@@ -28,7 +28,7 @@ class Dataset:
 
 
 # Hourly production per type, exchange, consumption and CO2 per kWh, from 2015.
-# Shows the best available version per hour: Initial -> Preliminary (8-10 days) -> Final.
+# Shows the best available version per hour: Initial -> Preliminary (about a month later) -> Final (after the year ends).
 GENERATION = Dataset(
     name="GenerationProdTypeExchange",
     time_col="TimeUTC",

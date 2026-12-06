@@ -47,7 +47,7 @@ Predict tomorrow's hourly `CO2PerkWh` per price area, as if it were 18:00 today.
 
 Be ready to explain, in your own words:
 
-- why the data is stored as monthly CSV files and why the last 14 days are downloaded again;
+- why the data is stored as monthly CSV files and why the last 60 days are downloaded again;
 - how the 2025 change from hourly to 15-minute prices is handled;
 - what data leakage is and how the model avoids it;
 - why a time-based split and why the baselines;

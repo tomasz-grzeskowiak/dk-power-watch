@@ -1,6 +1,6 @@
 """Download new data and merge it into data/raw.
 
-    python -m dkpower.update                     # last 14 days (what the daily job runs)
+    python -m dkpower.update                     # last 60 days (what the daily job runs)
     python -m dkpower.update --since 2019-01-01  # first full download
     python -m dkpower.update --dataset Forecasts_Hour --days 3
 
@@ -82,7 +82,7 @@ def update(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Update raw data from Energi Data Service.")
     parser.add_argument("--since", type=date.fromisoformat, help="first Danish date to fetch (YYYY-MM-DD)")
-    parser.add_argument("--days", type=int, default=14, help="fetch the last N days (default 14)")
+    parser.add_argument("--days", type=int, default=60, help="fetch the last N days (default 60)")
     parser.add_argument("--until", type=date.fromisoformat,
                         help="stop before this date (default: the day after tomorrow, to include day-ahead data)")
     parser.add_argument("--dataset", action="append", choices=sorted(BY_NAME),

@@ -16,7 +16,7 @@ flowchart LR
     D --> E[Dashboard<br/>GitHub Pages]
 ```
 
-1. **Collect:** a GitHub Action runs every morning, downloads the last 14 days and commits new or corrected data. Re-downloading recent days matters because Energinet replaces its first, live-based figures with settlement data after 8–10 days.
+1. **Collect:** a GitHub Action runs every morning, downloads the last 60 days and commits new or corrected data. Re-downloading recent days matters because Energinet replaces its first, live-based figures (`Initial`) with settlement data (`Preliminary`) only about a month later.
 2. **Analyse:** notebooks explore when power is green and cheap, and how that depends on wind.
 3. **Predict:** a model forecasts tomorrow's CO2 intensity per hour from Energinet's day-ahead wind and solar forecasts.
 4. **Show:** a small dashboard with today's and tomorrow's greenest hours, updated automatically.
@@ -51,7 +51,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 
 python -m dkpower.update --since 2019-01-01   # first download, a few minutes
-python -m dkpower.update                      # later: just the last 14 days
+python -m dkpower.update                      # later: just the last 60 days
 pytest                                        # offline tests
 jupyter lab                                   # open notebooks/
 ```
