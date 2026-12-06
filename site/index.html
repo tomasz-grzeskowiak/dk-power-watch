@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Danish Power Watch</title>
-<meta name="description" content="When is Danish electricity greenest and cheapest tomorrow? A daily CO2 forecast per hour for DK1 and DK2, next to the day-ahead price.">
+<meta name="description" content="The best hours to use electricity in Denmark tomorrow: a daily forecast of CO2 per kWh for every hour, next to the day-ahead price.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2300a888'/%3E%3Cpath d='M18 4 8 18h7l-2 10 11-15h-7z' fill='white'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -15,8 +15,10 @@
     --text-2: #666666;
     --line: #e4e4e0;
     --bar: #c9c9c4;
-    --green: #00b894;      /* greenest hours */
-    --cheap: #f47230;      /* cheapest hours */
+    --green: #00b894;      /* CO2: the best window */
+    --green-soft: #e3f6f1; /* background band of the best window */
+    --cheap: #f47230;      /* price: the best window */
+    --bad: #9c9c9c;
     --forecast: #257de0;   /* our forecast */
     --actual: #191919;     /* measured */
     --naive: #9c9c9c;
@@ -25,39 +27,46 @@
     :root:not([data-theme="light"]) {
       color-scheme: dark;
       --bg: #111111; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
-      --line: #2e2e2e; --bar: #4a4a4a; --green: #00a888; --cheap: #e76624;
+      --line: #2e2e2e; --bar: #4a4a4a; --green: #00a888; --green-soft: #12302a; --cheap: #e76624;
       --forecast: #338ced; --actual: #efefef; --naive: #777777;
     }
   }
   :root[data-theme="dark"] {
     color-scheme: dark;
     --bg: #111111; --surface: #191919; --text: #efefef; --text-2: #9c9c9c;
-    --line: #2e2e2e; --bar: #4a4a4a; --green: #00a888; --cheap: #e76624;
+    --line: #2e2e2e; --bar: #4a4a4a; --green: #00a888; --green-soft: #12302a; --cheap: #e76624;
     --forecast: #338ced; --actual: #efefef; --naive: #777777;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0; background: var(--bg); color: var(--text);
-    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
   header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between; }
   h1 { font-size: 26px; margin: 0; letter-spacing: -0.01em; }
-  .lede { color: var(--text-2); margin: 4px 0 0; max-width: 60ch; }
-  h2 { font-size: 17px; margin: 0 0 4px; }
-  .sub { color: var(--text-2); font-size: 13px; margin: 0 0 12px; }
+  .lede { color: var(--text-2); margin: 4px 0 0; max-width: 62ch; }
+  h2 { font-size: 18px; margin: 0 0 4px; }
+  h3 { font-size: 15px; margin: 18px 0 2px; }
+  p { margin: 0 0 10px; }
+  .sub { color: var(--text-2); font-size: 14px; margin: 0 0 10px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--surface); }
-  .seg button {
-    border: 0; background: none; color: var(--text-2); padding: 6px 14px; font: inherit; cursor: pointer;
-  }
+  .seg button { border: 0; background: none; color: var(--text-2); padding: 6px 14px; font: inherit; cursor: pointer; }
   .seg button[aria-pressed="true"] { background: var(--text); color: var(--surface); }
-  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-top: 16px; }
-  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-top: 16px; }
-  .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
-  .tile .label { color: var(--text-2); font-size: 13px; display: flex; align-items: center; gap: 6px; }
-  .tile .value { font-size: 22px; font-weight: 600; margin-top: 2px; font-variant-numeric: tabular-nums; }
-  .tile .note { color: var(--text-2); font-size: 13px; }
-  .dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-top: 16px; }
+  .hero .when { color: var(--text-2); font-size: 14px; }
+  .hero .answer { font-size: 30px; font-weight: 650; line-height: 1.2; margin: 6px 0 8px; letter-spacing: -0.01em; }
+  .hero .answer b { color: var(--green); font-weight: 700; }
+  .hero .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 14px; }
+  .fact { border-top: 1px solid var(--line); padding-top: 10px; }
+  .fact .label { color: var(--text-2); font-size: 13px; }
+  .fact .value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .fact .note { color: var(--text-2); font-size: 13px; }
+  .read {
+    background: var(--bg); border-radius: 8px; padding: 8px 12px; font-size: 13px; color: var(--text-2); margin: 6px 0 10px;
+  }
+  .read b { color: var(--text); font-weight: 600; }
+  .key { display: inline-block; width: 10px; height: 10px; border-radius: 3px; vertical-align: -1px; margin-right: 4px; }
   svg { display: block; width: 100%; height: auto; overflow: visible; }
   svg text { fill: var(--text-2); font-size: 11px; font-family: inherit; }
   .grid line { stroke: var(--line); }
@@ -69,15 +78,27 @@
     padding: 6px 9px; border-radius: 6px; font-size: 12px; line-height: 1.4; opacity: 0; transition: opacity .1s;
     font-variant-numeric: tabular-nums; z-index: 10; white-space: nowrap;
   }
+  .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+  .compare div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .compare .title { font-size: 13px; color: var(--text-2); }
+  .compare .num { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
   th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--text-2); font-weight: 500; }
   details summary { cursor: pointer; color: var(--text-2); font-size: 13px; margin-top: 8px; }
-  footer { color: var(--text-2); font-size: 13px; margin-top: 32px; }
+  dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; font-size: 14px; }
+  dt { font-weight: 600; }
+  dd { margin: 0; color: var(--text-2); }
+  @media (max-width: 600px) { dl { grid-template-columns: 1fr; gap: 0 0; } dd { margin-bottom: 8px; } .hero .answer { font-size: 24px; } }
+  ul.sources { margin: 0; padding-left: 18px; font-size: 14px; }
+  ul.sources li { margin-bottom: 6px; }
+  ul.sources span { color: var(--text-2); }
+  footer { color: var(--text-2); font-size: 13px; margin-top: 28px; }
   a { color: var(--forecast); }
-  .empty { color: var(--text-2); font-size: 14px; padding: 12px 0; }
+  .empty { color: var(--text-2); font-size: 14px; padding: 8px 0; }
   .theme { border: 1px solid var(--line); background: var(--surface); color: var(--text-2); border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; margin-top: 12px; }
 </style>
 </head>
 <body>
@@ -85,58 +106,105 @@
   <header>
     <div>
       <h1>Danish Power Watch</h1>
-      <p class="lede">When is electricity in Denmark greenest and cheapest tomorrow? A daily forecast of CO<sub>2</sub> per kWh for every hour, next to the known day-ahead price.</p>
+      <p class="lede">When is electricity in Denmark cleanest and cheapest tomorrow? Every evening this page forecasts the CO<sub>2</sub> emissions of each hour and puts them next to the electricity price.</p>
     </div>
     <div style="display:flex;gap:8px;align-items:center">
       <div class="seg" role="group" aria-label="Price area">
-        <button data-area="DK1" aria-pressed="true" title="West Denmark (Jutland, Funen)">DK1 · West</button>
-        <button data-area="DK2" aria-pressed="false" title="East Denmark (Zealand, Copenhagen)">DK2 · East</button>
+        <button data-area="DK1" aria-pressed="true" title="Jutland and Funen">West Denmark</button>
+        <button data-area="DK2" aria-pressed="false" title="Zealand, Copenhagen and Bornholm">East Denmark</button>
       </div>
       <button class="theme" id="theme" aria-label="Toggle dark mode">◐</button>
     </div>
   </header>
+  <nav class="toc" aria-label="Sections">
+    <a href="#hours">Hour by hour</a><a href="#why">Why CO₂ and price go together</a>
+    <a href="#check">Was yesterday's forecast right?</a><a href="#data">Where the data comes from</a>
+  </nav>
 
-  <div class="tiles" id="tiles"></div>
+  <!-- 1. The one answer -->
+  <section class="card hero" aria-live="polite">
+    <div class="when" id="hero-when"></div>
+    <div class="answer" id="hero-answer">Loading…</div>
+    <p class="sub" id="hero-why"></p>
+    <div class="facts" id="hero-facts"></div>
+  </section>
 
-  <section class="card">
-    <h2 id="tomorrow-title">Forecast</h2>
-    <p class="sub">Forecast CO<sub>2</sub> intensity per hour (g/kWh), Danish time. The three greenest hours are highlighted.</p>
+  <!-- 2. Hour by hour -->
+  <section class="card" id="hours">
+    <h2 id="hours-title">Hour by hour</h2>
+    <p class="sub">Two numbers for every hour of the day. In both charts <b>lower is better</b>, and the <span class="key" style="background:var(--green-soft);border:1px solid var(--green)"></span>shaded hours are the best time.</p>
+
+    <h3>CO<sub>2</sub> per kWh: how clean is the power?</h3>
+    <div class="read">Each bar is our <b>forecast</b> of how many grams of CO<sub>2</sub> are emitted for every kWh used in that hour, including imported power. A short bar means a lot of wind and sun; a tall bar means coal, gas and imports fill the gap.</div>
     <div id="co2-chart"></div>
-    <h2 style="margin-top:20px">Day-ahead price</h2>
-    <p class="sub">Wholesale price per hour (EUR/MWh), without grid tariffs and taxes. The three cheapest hours are highlighted.</p>
+
+    <h3>Price: how expensive is the power?</h3>
+    <div class="read">Each bar is the <b>wholesale price</b> for that hour, set the day before at the electricity exchange, so it is known, not forecast. It is the part of your bill that changes by the hour; grid fees and taxes come on top. 100 EUR/MWh = 10 euro cents per kWh.</div>
     <div id="price-chart"></div>
+
     <details>
-      <summary>Show as table</summary>
-      <div id="tomorrow-table"></div>
+      <summary>Show all hours as a table</summary>
+      <div id="hours-table"></div>
     </details>
   </section>
 
-  <section class="card">
-    <h2 id="today-title">The day before: forecast vs. measured</h2>
-    <p class="sub">Our forecast, made the evening before, and the measured CO<sub>2</sub> intensity so far (preliminary data).</p>
+  <!-- 3. Why CO2 and price go together -->
+  <section class="card" id="why">
+    <h2>Why do CO<sub>2</sub> and price go together?</h2>
+    <p>Wind turbines and solar panels need no fuel, so when they produce a lot, power is <b>cheap and clean at the same time</b>. When the wind drops and the sun sets, coal, gas and biomass plants and imports from neighbouring countries fill the gap: that power costs fuel and emits CO<sub>2</sub>, so price and emissions rise together.</p>
+    <div class="compare">
+      <div><div class="title">Calm hours (wind &lt; 25 % of use), West Denmark</div><div class="num">100 EUR/MWh · 148 g/kWh</div></div>
+      <div><div class="title">Very windy hours (wind &gt; 150 % of use), West Denmark</div><div class="num">36 EUR/MWh · 25 g/kWh</div></div>
+    </div>
+    <p class="sub">Median of all hours 2023–2025. Source: the analysis in <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch/blob/main/notebooks/01_explore.ipynb">notebook 01</a>.</p>
+    <p>They are <b>not always the same hours</b>, though. At night power is often cheap because few people use it, while power plants are still running; in the evening it is expensive and dirty at once. <span id="overlap-text"></span> That is why this page shows both numbers.</p>
+  </section>
+
+  <!-- 4. Check -->
+  <section class="card" id="check">
+    <h2>Was yesterday's forecast right?</h2>
+    <p class="sub" id="check-sub">The forecast for the day before, made the evening before it, next to what was measured (preliminary data). The closer the two lines, the better.</p>
     <div class="legend">
-      <span><i class="swatch-line" style="background:var(--forecast)"></i>Forecast</span>
+      <span><i class="swatch-line" style="background:var(--forecast)"></i>Our forecast</span>
       <span><i class="swatch-line" style="background:var(--actual)"></i>Measured</span>
     </div>
     <div id="today-chart"></div>
+
+    <h3>How good is it in general?</h3>
+    <p id="eval-text"></p>
+    <details>
+      <summary>Details: test results and the daily record</summary>
+      <div id="eval-table" style="margin-top:8px"></div>
+      <p class="sub" style="margin-top:12px">Error per day of the forecasts as they were published (mean absolute error, g CO<sub>2</sub>/kWh), compared with the simple guess "same as two days earlier":</p>
+      <div class="legend">
+        <span><i class="swatch-line" style="background:var(--forecast)"></i>Our forecast</span>
+        <span><i class="swatch-line" style="background:var(--naive)"></i>Same as two days earlier</span>
+      </div>
+      <div id="quality-chart"></div>
+    </details>
   </section>
 
-  <section class="card">
-    <h2>How good is the forecast?</h2>
-    <p class="sub" id="eval-text"></p>
-    <div id="eval-table"></div>
-    <h2 style="margin-top:20px">Live record</h2>
-    <p class="sub">Mean absolute error per day (g/kWh) of the forecasts as they were published, compared with the naive guess "same hour two days earlier".</p>
-    <div class="legend">
-      <span><i class="swatch-line" style="background:var(--forecast)"></i>Our forecast</span>
-      <span><i class="swatch-line" style="background:var(--naive)"></i>Same hour two days earlier</span>
-    </div>
-    <div id="quality-chart"></div>
+  <!-- 5. Data -->
+  <section class="card" id="data">
+    <h2>Where does the data come from?</h2>
+    <p>All data is open data from <b>Energinet</b>, the Danish electricity and gas transmission system operator, through its <a href="https://www.energidataservice.dk">Energi Data Service</a> (licence CC BY 4.0). Every evening after 18:00 Danish time a script downloads the newest data, retrains the model and updates this page.</p>
+    <ul class="sources">
+      <li><a href="https://www.energidataservice.dk/tso-electricity/GenerationProdTypeExchange">Production, exchange and consumption</a> <span>per hour, with CO<sub>2</sub> per kWh: what the model learns from and what it is checked against.</span></li>
+      <li><a href="https://www.energidataservice.dk/tso-electricity/Forecasts_Hour">Wind and solar forecasts</a> <span>Energinet's forecast for tomorrow, published at 18:00: the most important input of the model.</span></li>
+      <li><a href="https://www.energidataservice.dk/tso-electricity/DayAheadPrices">Day-ahead prices</a> <span>the wholesale price for every hour of tomorrow, known from early afternoon.</span></li>
+    </ul>
+    <h3>Words on this page</h3>
+    <dl>
+      <dt>West / East Denmark</dt><dd>Denmark has two price areas: DK1 west of the Great Belt (Jutland, Funen) and DK2 east of it (Zealand, Copenhagen). They have different power plants and connections, so different prices and CO<sub>2</sub>.</dd>
+      <dt>g CO<sub>2</sub>/kWh</dt><dd>Grams of CO<sub>2</sub> emitted for each kilowatt-hour of electricity used in Denmark, including imported power.</dd>
+      <dt>EUR/MWh</dt><dd>Euro per megawatt-hour, the wholesale unit. 100 EUR/MWh = 0.10 EUR per kWh, before grid fees and taxes.</dd>
+      <dt>Forecast</dt><dd>A machine-learning model (gradient boosting) trained on the last two years. It uses Energinet's wind and solar forecast, tomorrow's prices, the time of day and how much coal and gas plants ran in recent days. <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch#model-tomorrows-co2-per-hour">How it works</a>.</dd>
+    </dl>
   </section>
 
   <footer>
     <p id="updated"></p>
-    <p>Data: Energinet, <a href="https://www.energidataservice.dk">Energi Data Service</a> (CC BY 4.0). Model and code: <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch">github.com/tomasz-grzeskowiak/dk-power-watch</a>. Made by <a href="https://tomasz-grzeskowiak.github.io/">Tomasz Grześkowiak</a>.</p>
+    <p>Code: <a href="https://github.com/tomasz-grzeskowiak/dk-power-watch">github.com/tomasz-grzeskowiak/dk-power-watch</a> · Made by <a href="https://tomasz-grzeskowiak.github.io/">Tomasz Grześkowiak</a> · Data: Energinet (CC BY 4.0).</p>
   </footer>
 </main>
 <div class="tip" id="tip" role="tooltip"></div>
@@ -145,6 +213,8 @@
 const $ = (s) => document.querySelector(s);
 const NS = "http://www.w3.org/2000/svg";
 const tip = $("#tip");
+const AREA_NAME = { DK1: "West Denmark", DK2: "East Denmark" };
+const WINDOW = 3;   // length of the recommended block, hours
 let DATA = null;
 let AREA = "DK1";
 try { AREA = localStorage.getItem("area") || "DK1"; } catch (e) {}
@@ -161,23 +231,52 @@ function showTip(evt, html) {
   tip.style.left = x + "px"; tip.style.top = (evt.clientY - tip.offsetHeight - 10) + "px";
 }
 function hideTip() { tip.style.opacity = 0; }
-const fmt = (v, d = 0) => v == null ? "–" : v.toFixed(d);
+const fmt = (v, d = 0) => v == null || Number.isNaN(v) ? "–" : v.toFixed(d);
+const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length;
 function niceMax(v) {
   const p = Math.pow(10, Math.floor(Math.log10(v || 1)));
   for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
   return 10 * p;
 }
+const endOf = (t) => String(+t.slice(0, 2) + 1).padStart(2, "0") + ":00";
 
-// Bar chart for one day: one bar per hour, highlighted hours in `color`.
-function barChart(target, hours, key, highlight, color, unit, digits) {
+// Best and worst block of WINDOW consecutive hours: each hour is scored by its rank
+// in CO2 and its rank in price (0 = best of the day), the block by the mean score.
+function blocks(hours) {
+  const ok = hours.filter((h) => h.co2_pred != null && h.price_eur_mwh != null);
+  if (ok.length < WINDOW) return null;
+  const rank = (key) => {
+    const sorted = ok.map((h) => h[key]).sort((a, b) => a - b);
+    return (v) => sorted.indexOf(v) / (sorted.length - 1);
+  };
+  const rc = rank("co2_pred"), rp = rank("price_eur_mwh");
+  const score = ok.map((h) => (rc(h.co2_pred) + rp(h.price_eur_mwh)) / 2);
+  let best = null, worst = null;
+  for (let i = 0; i + WINDOW <= ok.length; i++) {
+    const s = mean(score.slice(i, i + WINDOW));
+    const part = ok.slice(i, i + WINDOW);
+    const b = { s, hours: part.map((h) => h.time), from: part[0].time, to: endOf(part[WINDOW - 1].time),
+                co2: mean(part.map((h) => h.co2_pred)), price: mean(part.map((h) => h.price_eur_mwh)) };
+    if (!best || s < best.s) best = b;
+    if (!worst || s > worst.s) worst = b;
+  }
+  return { best, worst, co2: mean(ok.map((h) => h.co2_pred)), price: mean(ok.map((h) => h.price_eur_mwh)) };
+}
+
+// Bar chart for one day: one bar per hour; hours in `band` are shaded and coloured.
+function barChart(target, hours, key, band, color, unit, digits) {
   target.innerHTML = "";
-  const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 200, L = 36, R = 6, T = 8, B = 24;
+  const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 190, L = 36, R = 6, T = 8, B = 24;
   const vals = hours.map((h) => h[key]).filter((v) => v != null);
   if (!vals.length) { target.innerHTML = '<p class="empty">No data yet.</p>'; return; }
   const lo = Math.min(0, ...vals), hi = niceMax(Math.max(...vals));
   const y = (v) => T + (H - T - B) * (hi - v) / (hi - lo);
   const bw = (W - L - R) / hours.length;
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${key} per hour` }, target);
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `${unit} per hour` }, target);
+  const first = hours.findIndex((h) => band.includes(h.time));
+  if (first >= 0) {
+    el("rect", { x: L + first * bw, y: T - 4, width: bw * band.length, height: H - T - B + 4, rx: 6, fill: "var(--green-soft)" }, svg);
+  }
   const g = el("g", { class: "grid" }, svg);
   for (let i = 0; i <= 4; i++) {
     const v = lo + (hi - lo) * i / 4, yy = y(v);
@@ -189,14 +288,13 @@ function barChart(target, hours, key, highlight, color, unit, digits) {
     if (i % (W < 600 ? 6 : 3) === 0) el("text", { x: x + bw / 2, y: H - 6, "text-anchor": "middle" }, svg).textContent = h.time;
     const v = h[key];
     if (v == null) return;
-    const hit = highlight.includes(h.time);
+    const inBand = band.includes(h.time);
     const top = y(Math.max(v, 0)), bot = y(Math.min(v, 0));
-    const r = Math.min(4, (bw - 2) / 2);
-    el("rect", { x: x + 1, y: top, width: bw - 2, height: Math.max(bot - top, 1), rx: r,
-                 fill: hit ? color : "var(--bar)" }, svg);
-    const hitbox = el("rect", { x, y: T, width: bw, height: H - T - B, fill: "transparent" }, svg);
-    hitbox.addEventListener("mousemove", (e) => showTip(e, `<b>${h.time}</b> · ${fmt(v, digits)} ${unit}${hit ? "<br>" + (key === "co2_pred" ? "one of the greenest hours" : "one of the cheapest hours") : ""}`));
-    hitbox.addEventListener("mouseleave", hideTip);
+    el("rect", { x: x + 1.5, y: top, width: bw - 3, height: Math.max(bot - top, 1), rx: Math.min(4, (bw - 3) / 2),
+                 fill: inBand ? color : "var(--bar)" }, svg);
+    const hit = el("rect", { x, y: T, width: bw, height: H - T - B, fill: "transparent" }, svg);
+    hit.addEventListener("mousemove", (e) => showTip(e, `<b>${h.time}–${endOf(h.time)}</b><br>${fmt(v, digits)} ${unit}${inBand ? "<br>best time of the day" : ""}`));
+    hit.addEventListener("mouseleave", hideTip);
   });
   el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), stroke: "var(--text-2)", "stroke-width": 1 }, svg);
 }
@@ -206,7 +304,7 @@ function lineChart(target, labels, series, unit, labelEvery = 3) {
   target.innerHTML = "";
   const all = series.flatMap((s) => s.values).filter((v) => v != null);
   if (!all.length) { target.innerHTML = '<p class="empty">No data yet.</p>'; return; }
-  const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 200, L = 36, R = 6, T = 8, B = 24;
+  const W = Math.max(target.clientWidth, 300), H = W < 600 ? 170 : 190, L = 36, R = 6, T = 8, B = 24;
   const hi = niceMax(Math.max(...all));
   const step = (W - L - R) / Math.max(labels.length - 1, 1);
   const x = (i) => L + i * step, y = (v) => T + (H - T - B) * (hi - v) / hi;
@@ -246,39 +344,67 @@ function lineChart(target, labels, series, unit, labelEvery = 3) {
   hit.addEventListener("mouseleave", () => { hideTip(); cross.setAttribute("opacity", 0); dots.forEach((d) => d.setAttribute("opacity", 0)); });
 }
 
-function tile(label, value, note, color) {
-  return `<div class="tile"><div class="label">${color ? `<i class="dot" style="background:${color}"></i>` : ""}${label}</div>
-          <div class="value">${value}</div><div class="note">${note}</div></div>`;
+function fact(label, value, note) {
+  return `<div class="fact"><div class="label">${label}</div><div class="value">${value}</div><div class="note">${note}</div></div>`;
 }
+const pctLess = (part, whole) => Math.round(100 * (1 - part / whole));
 
 function render() {
   const a = DATA.areas[AREA];
   document.querySelectorAll(".seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.area === AREA));
-  const day = new Date(DATA.tomorrow + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
-  $("#tomorrow-title").textContent = `Forecast for ${day}`;
-  const short = new Date(DATA.tomorrow + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+  const date = new Date(DATA.tomorrow + "T12:00:00");
+  const day = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
 
-  const co2 = a.tomorrow.map((h) => h.co2_pred).filter((v) => v != null);
-  const prices = a.tomorrow.map((h) => h.price_eur_mwh).filter((v) => v != null);
-  const mean = (xs) => xs.reduce((s, v) => s + v, 0) / xs.length;
-  $("#tiles").innerHTML =
-    tile(`Greenest hours, ${short}`, a.greenest.join(", "), `forecast ${fmt(Math.min(...co2))}–${fmt(Math.max(...co2))} g CO₂/kWh during the day`, "var(--green)") +
-    tile(`Cheapest hours, ${short}`, a.cheapest.join(", "), `price ${fmt(Math.min(...prices))}–${fmt(Math.max(...prices))} EUR/MWh during the day`, "var(--cheap)") +
-    tile(`Average, ${short}`, `${fmt(mean(co2))} g/kWh`, `day-ahead price ${fmt(mean(prices))} EUR/MWh on average`);
+  // 1. The one answer.
+  const k = blocks(a.tomorrow);
+  $("#hero-when").textContent = `${day} · ${AREA_NAME[AREA]}`;
+  if (k) {
+    $("#hero-answer").innerHTML = `Best time to use electricity: <b>${k.best.from}–${k.best.to}</b>`;
+    $("#hero-why").innerHTML = `These ${WINDOW} hours are expected to be the cleanest and cheapest together. A good time to charge an electric car or run the dishwasher, washing machine or tumble dryer.`;
+    $("#hero-facts").innerHTML =
+      fact("CO₂ in the best hours", `${fmt(k.best.co2)} g/kWh`,
+           k.best.co2 < k.co2 ? `${pctLess(k.best.co2, k.co2)} % less than the day's average of ${fmt(k.co2)}` : `day's average ${fmt(k.co2)}`) +
+      fact("Price in the best hours", `${fmt(k.best.price)} EUR/MWh`,
+           k.best.price < k.price ? `${pctLess(k.best.price, k.price)} % less than the day's average of ${fmt(k.price)}` : `day's average ${fmt(k.price)}`) +
+      fact("Worst time", `${k.worst.from}–${k.worst.to}`,
+           `${fmt(k.worst.co2)} g/kWh and ${fmt(k.worst.price)} EUR/MWh: avoid heavy use if you can`);
+  } else {
+    $("#hero-answer").textContent = "No forecast yet for this day.";
+  }
 
-  barChart($("#co2-chart"), a.tomorrow, "co2_pred", a.greenest, "var(--green)", "g CO₂/kWh", 0);
-  barChart($("#price-chart"), a.tomorrow, "price_eur_mwh", a.cheapest, "var(--cheap)", "EUR/MWh", 1);
-  $("#tomorrow-table").innerHTML = "<table><tr><th>Hour</th><th>CO₂ forecast (g/kWh)</th><th>Price (EUR/MWh)</th></tr>" +
-    a.tomorrow.map((h) => `<tr><td>${h.time}</td><td>${fmt(h.co2_pred)}</td><td>${fmt(h.price_eur_mwh, 1)}</td></tr>`).join("") + "</table>";
+  // 2. Hour by hour.
+  const band = k ? k.best.hours : [];
+  $("#hours-title").textContent = `Hour by hour, ${day}`;
+  barChart($("#co2-chart"), a.tomorrow, "co2_pred", band, "var(--green)", "g CO₂/kWh", 0);
+  barChart($("#price-chart"), a.tomorrow, "price_eur_mwh", band, "var(--cheap)", "EUR/MWh", 1);
+  $("#hours-table").innerHTML = "<table><tr><th>Hour</th><th>CO₂ forecast (g/kWh)</th><th>Price (EUR/MWh)</th></tr>" +
+    a.tomorrow.map((h) => `<tr><td>${h.time}–${endOf(h.time)}</td><td>${fmt(h.co2_pred)}</td><td>${fmt(h.price_eur_mwh, 1)}</td></tr>`).join("") + "</table>";
 
+  // 3. Overlap of the greenest and the cheapest single hours on this day.
+  const both = a.greenest.filter((t) => a.cheapest.includes(t));
+  $("#overlap-text").textContent = `On ${date.toLocaleDateString("en-GB", { weekday: "long" })} in ${AREA_NAME[AREA]}, the three cleanest hours are expected at ${a.greenest.join(", ")} and the three cheapest at ${a.cheapest.join(", ")}: ${both.length === 0 ? "no hour is in both lists." : both.length === 1 ? "one hour is in both lists." : `${both.length} hours are in both lists.`}`;
+
+  // 4. Check.
+  const prev = new Date(DATA.today + "T12:00:00").toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  $("#check-sub").textContent = `${prev}: our forecast, made the evening before, next to what was measured so far (preliminary data). The closer the two lines, the better.`;
   lineChart($("#today-chart"), a.today.map((h) => h.time), [
     { name: "Forecast", color: "var(--forecast)", values: a.today.map((h) => h.co2_pred) },
     { name: "Measured", color: "var(--actual)", values: a.today.map((h) => h.co2_actual) },
   ], "g/kWh");
+  if (a.today.every((h) => h.co2_pred == null)) {
+    $("#today-chart").insertAdjacentHTML("afterbegin", '<p class="empty">No forecast was published for this day yet: the line appears from the second day the page runs.</p>');
+  }
 
+  const ev = DATA.evaluation;
+  if (ev) {
+    const t = ev.test_mae, gb = t["gradient boosting, retrained weekly"][AREA], nv = t["same hour 2 days earlier"][AREA];
+    $("#eval-text").innerHTML = `The model was tested on every day from ${ev.periods.test[0]} to ${ev.periods.test[1]}, each time using only data available the evening before. In ${AREA_NAME[AREA]} its forecast was off by <b>${fmt(gb)} g CO₂/kWh</b> per hour on average. Simply assuming "same as two days earlier" was off by ${fmt(nv)} g/kWh, so the model makes about <b>${pctLess(gb, nv)} % smaller errors</b>.`;
+    $("#eval-table").innerHTML = "<table><tr><th>Method (test period)</th><th>West (DK1)</th><th>East (DK2)</th></tr>" +
+      Object.entries(t).map(([m, s]) => `<tr><td>${m}</td><td>${fmt(s.DK1, 1)}</td><td>${fmt(s.DK2, 1)}</td></tr>`).join("") + "</table>";
+  }
   const q = DATA.quality.filter((r) => r.area === AREA);
   if (q.length < 2) {
-    $("#quality-chart").innerHTML = `<p class="empty">The live record starts with the first published forecasts and fills up day by day.${q.length ? ` So far: ${q[0].date}, error ${q[0].model_mae} g/kWh (naive ${q[0].naive_mae}).` : ""}</p>`;
+    $("#quality-chart").innerHTML = `<p class="empty">This record starts with the first published forecasts and fills up day by day.${q.length ? ` So far: ${q[0].date}, error ${q[0].model_mae} g/kWh (simple guess ${q[0].naive_mae}).` : ""}</p>`;
   } else {
     lineChart($("#quality-chart"), q.map((r) => r.date.slice(5)), [
       { name: "Our forecast", color: "var(--forecast)", values: q.map((r) => r.model_mae) },
@@ -286,13 +412,6 @@ function render() {
     ], "g/kWh", Math.max(1, Math.ceil(q.length / 8)));
   }
 
-  const ev = DATA.evaluation;
-  if (ev) {
-    const t = ev.test_mae, gb = t["gradient boosting, retrained weekly"][AREA], nv = t["same hour 2 days earlier"][AREA];
-    $("#eval-text").innerHTML = `Back-tested on ${ev.periods.test[0]} – ${ev.periods.test[1]}, every hour forecast only with data available the evening before: in ${AREA} the forecast is off by <b>${fmt(gb, 1)} g/kWh</b> on average, against ${fmt(nv, 1)} g/kWh for the naive guess "same hour two days earlier" (${fmt(100 * (1 - gb / nv))} % lower error).`;
-    $("#eval-table").innerHTML = "<table><tr><th>Method (test period)</th><th>DK1</th><th>DK2</th></tr>" +
-      Object.entries(t).map(([m, s]) => `<tr><td>${m}</td><td>${fmt(s.DK1, 1)}</td><td>${fmt(s.DK2, 1)}</td></tr>`).join("") + "</table>";
-  }
   const upd = new Date(DATA.generated_utc);
   $("#updated").textContent = `Updated ${upd.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}. Measured data until ${new Date(DATA.measured_until_utc).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}.`;
 }
@@ -315,7 +434,7 @@ window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer
 fetch("data/latest.json", { cache: "no-cache" })
   .then((r) => r.json())
   .then((d) => { DATA = d; render(); })
-  .catch(() => { $("#tiles").innerHTML = '<p class="empty">Could not load the forecast data.</p>'; });
+  .catch(() => { $("#hero-answer").textContent = "Could not load the forecast data."; });
 </script>
 </body>
 </html>
