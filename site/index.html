@@ -74,6 +74,10 @@
   .arrow { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 8px; width: 34px; height: 32px; cursor: pointer; }
   .arrow:disabled { opacity: .35; cursor: default; }
   .dayname { font-weight: 600; }
+  .daybar { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0; margin-top: 10px;
+            border-bottom: 1px solid var(--line); }
+  .hero, #day, #history { scroll-margin-top: 64px; }
+  .good { color: var(--good); }
   .note-small { font-size: 12px; color: var(--text-2); }
 
   /* Day strip */
@@ -126,7 +130,7 @@
     .heat { grid-template-columns: 56px repeat(24, 1fr); } .heat .c { height: 12px; } .strip { grid-template-columns: 48px repeat(24, 1fr); } .hero .answer { font-size: 24px; } }
 
   .compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
-  .compare div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .compare > div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
   .compare .title { font-size: 13px; color: var(--text-2); }
   .compare .num { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
   table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
@@ -172,8 +176,20 @@
     <a href="#accuracy">How good is the forecast?</a><a href="#data">Where the data comes from</a>
   </nav>
 
-  <!-- The one answer, for the newest day -->
-  <section class="card hero" aria-live="polite">
+  <!-- Day switcher: controls everything down to the 30-day map -->
+  <div class="daybar" id="daybar">
+    <div class="daynav">
+      <button class="arrow" id="prev" aria-label="Previous day">◀</button>
+      <div class="seg" role="group" aria-label="Day" id="quick">
+        <button data-rel="-1">Yesterday</button><button data-rel="0">Today</button><button data-rel="1">Tomorrow</button>
+      </div>
+      <button class="arrow" id="next" aria-label="Next day">▶</button>
+      <span class="dayname" id="dayname"></span>
+    </div>
+  </div>
+
+  <!-- The one answer, for the selected day -->
+  <section class="card hero" id="hero" aria-live="polite">
     <div class="when" id="hero-when"></div>
     <div class="answer" id="hero-answer">Loading…</div>
     <p class="sub" id="hero-why"></p>
@@ -183,14 +199,7 @@
   <!-- Day view -->
   <section class="card" id="day">
     <div class="controls">
-      <div class="daynav">
-        <button class="arrow" id="prev" aria-label="Previous day">◀</button>
-        <div class="seg" role="group" aria-label="Day" id="quick">
-          <button data-rel="-1">Yesterday</button><button data-rel="0">Today</button><button data-rel="1">Tomorrow</button>
-        </div>
-        <button class="arrow" id="next" aria-label="Next day">▶</button>
-        <span class="dayname" id="dayname"></span>
-      </div>
+      <h2 style="margin:0">Hour by hour</h2>
       <div class="seg" role="group" aria-label="Show" id="views">
         <button data-view="both">Both</button><button data-view="co2">CO₂</button><button data-view="price">Price</button>
       </div>
@@ -477,18 +486,43 @@ const TAG_CO2 = '<span class="tag co2"><svg><use href="#i-leaf"/></svg>CO₂</sp
 const TAG_PRICE = '<span class="tag money"><svg><use href="#i-coin"/></svg>Price</span>';
 
 function renderHero() {
-  const day = DATA.tomorrow, a = analyse(hoursOf(day, state.area)), k = a.overall;
-  $("#hero-when").textContent = `${relName(day) ? relName(day) + ", " : ""}${longDate(day)} · ${AREA_NAME[state.area]}`;
-  if (!k.best) { $("#hero-answer").textContent = "No forecast yet for this day."; $("#hero-facts").innerHTML = ""; return; }
-  $("#hero-answer").innerHTML = `Best time to use electricity: <b>${k.best.from}–${k.best.to}</b>`;
-  $("#hero-why").textContent = `These ${WINDOW} hours in a row are expected to be the cleanest and cheapest together. A good time to charge an electric car or run the dishwasher, washing machine or tumble dryer.`;
-  $("#hero-facts").innerHTML =
-    fact(`${TAG_CO2} in the best hours`, `${fmt(k.best.co2)} g/kWh`,
-         k.best.co2 < a.avgCo2 ? `${pctLess(k.best.co2, a.avgCo2)} % less than the day's average of ${fmt(a.avgCo2)}` : `day's average ${fmt(a.avgCo2)}`) +
-    fact(`${TAG_PRICE} in the best hours`, `${fmt(k.best.price)} EUR/MWh`,
-         k.best.price < a.avgPrice ? `${pctLess(k.best.price, a.avgPrice)} % less than the day's average of ${fmt(a.avgPrice)}` : `day's average ${fmt(a.avgPrice)}`) +
+  const day = state.day, hours = hoursOf(day, state.area), a = analyse(hours), k = a.overall;
+  const past = day < DK_TODAY, today = day === DK_TODAY;
+  const measured = hours.filter((h) => h.actual != null).length, full = hours.length > 0 && measured === hours.length;
+  const source = full ? "measured" : measured ? "measured so far, the rest is our forecast" : "our forecast";
+  $("#hero-when").textContent = `${relName(day) ? relName(day) + ", " : ""}${longDate(day)} · ${AREA_NAME[state.area]} · ${source}`;
+  if (!k.best) { $("#hero-answer").textContent = "No data yet for this day."; $("#hero-why").textContent = ""; $("#hero-facts").innerHTML = ""; return; }
+  const when = `<b>${k.best.from}–${k.best.to}</b>`;
+  $("#hero-answer").innerHTML = past ? `The best time was ${when}` : today ? `Best time today: ${when}` : `Best time to use electricity: ${when}`;
+  $("#hero-why").textContent = past
+    ? `Measured afterwards: these ${WINDOW} hours in a row were the cleanest and cheapest together on this day.`
+    : `These ${WINDOW} hours in a row are ${today ? "" : "expected to be "}the cleanest and cheapest together${today ? " today" : ""}. A good time to charge an electric car or run the dishwasher, washing machine or tumble dryer.`;
+  const less = (v, avg) => v < avg ? `${pctLess(v, avg)} % less than the day's average of ${fmt(avg)}` : `day's average ${fmt(avg)}`;
+  let html =
+    fact(`${TAG_CO2} in the best hours`, `${fmt(k.best.co2)} g/kWh`, less(k.best.co2, a.avgCo2)) +
+    fact(`${TAG_PRICE} in the best hours`, `${fmt(k.best.price)} EUR/MWh`, less(k.best.price, a.avgPrice)) +
     fact("Worst time", `<span class="worst">${k.worst.from}–${k.worst.to}</span>`,
-         `${fmt(k.worst.co2)} g/kWh and ${fmt(k.worst.price)} EUR/MWh: avoid heavy use if you can`);
+         `${fmt(k.worst.co2)} g/kWh and ${fmt(k.worst.price)} EUR/MWh` + (past ? "" : ": avoid heavy use if you can"));
+  // On a measured day: which block did our forecast from the evening before pick?
+  const withPred = hours.filter((h) => h.pred != null).length;
+  if (full && withPred >= hours.length - 1) {
+    const f = analyse(hours.map((h) => ({ ...h, co2: h.pred }))).overall.best;
+    if (f) {
+      const fi = hours.findIndex((h) => h.time === f.from), bi = hours.findIndex((h) => h.time === k.best.from);
+      const right = Math.abs(fi - bi) <= 1, got = mean(hours.slice(fi, fi + WINDOW).map((h) => h.actual));
+      html += fact("Our forecast picked", `<span class="${right ? "good" : "worst"}">${f.from}–${f.to} ${right ? "✓" : "✗"}</span>`,
+        right ? `right: at least 2 of the ${WINDOW} best hours` : `measured there ${fmt(got)} g/kWh, against ${fmt(k.best.co2)} in the best hours`);
+    }
+  } else if (past && !withPred) {
+    html += fact("Our forecast", "–", `none published for this day: the record starts on ${longDate(FIRST_FORECAST)}`);
+  }
+  $("#hero-facts").innerHTML = html;
+}
+
+function selectDay(day, scroll) {
+  state.day = day;
+  renderHero(); renderDay(); renderHeat();
+  if (scroll) $("#hero").scrollIntoView({ behavior: "smooth" });
 }
 
 function renderDay() {
@@ -546,10 +580,10 @@ function renderDay() {
   const showLine = measured > 0 && predicted > 0;
   $("#co2-legend").innerHTML =
     (measured ? '<span><i class="swatch-box" style="background:#91cf60"></i>measured</span>' : "") +
-    (measured < hours.length ? `<span><i class="swatch-box" style="background:#91cf60;opacity:.45"></i>our forecast</span>` : "") +
+    (measured < hours.length ? `<span><i class="swatch-box" style="background:#91cf60${measured ? ";opacity:.45" : ""}"></i>our forecast</span>` : "") +
     (showLine ? '<span><i class="swatch-line" style="background:var(--forecast)"></i>our forecast, made the evening before</span>' : "");
   barChart($("#co2-chart"), hours, "co2", {
-    band, unit: "g CO₂/kWh", line: showLine ? "pred" : null, dim: (h) => h.actual == null,
+    band, unit: "g CO₂/kWh", line: showLine ? "pred" : null, dim: measured ? (h) => h.actual == null : null,  // lighter forecast bars only next to measured ones
     tip: (h, t) => `<b>${h.time}–${endOf(h.time)}</b><br>` +
       (h.actual != null ? `measured ${fmt(h.actual)} g/kWh` + (h.pred != null ? `<br>forecast ${fmt(h.pred)} g/kWh` : "") : `forecast ${fmt(h.pred)} g/kWh`) +
       (t == null ? "" : `<br>${LEVEL(t)}`),
@@ -585,7 +619,7 @@ function renderHeat() {
   }
   $("#heat").innerHTML = html;
   $$("#heat [data-day]").forEach((n) => {
-    n.addEventListener("click", () => { state.day = n.dataset.day; renderDay(); renderHeat(); $("#day").scrollIntoView({ behavior: "smooth" }); });
+    n.addEventListener("click", () => selectDay(n.dataset.day, true));
     if (n.classList.contains("c")) {
       const h = hoursOf(n.dataset.day, state.area).find((x) => +x.time.slice(0, 2) === +n.dataset.h);
       if (h) tipOn(n, `<b>${shortDate(n.dataset.day)}, ${h.time}</b><br>${fmt(value(h), metric === "co2" ? 0 : 1)} ${unit}${metric === "co2" && h.actual == null ? " (forecast)" : ""}`);
@@ -659,13 +693,13 @@ function render() {
 $$("#areas button").forEach((b) => b.addEventListener("click", () => { state.area = b.dataset.area; save(); render(); }));
 $$("#views button").forEach((b) => b.addEventListener("click", () => { state.view = b.dataset.view; save(); renderDay(); $$("#views button").forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
 $$("#heatmetric button").forEach((b) => b.addEventListener("click", () => { state.heat = b.dataset.metric; save(); renderHeat(); }));
-$$("#quick button").forEach((b) => b.addEventListener("click", () => { state.day = addDays(DK_TODAY, +b.dataset.rel); renderDay(); renderHeat(); }));
-$("#prev").addEventListener("click", () => { state.day = DAYS[Math.max(0, DAYS.indexOf(state.day) - 1)]; renderDay(); renderHeat(); });
-$("#next").addEventListener("click", () => { state.day = DAYS[Math.min(DAYS.length - 1, DAYS.indexOf(state.day) + 1)]; renderDay(); renderHeat(); });
+$$("#quick button").forEach((b) => b.addEventListener("click", () => selectDay(addDays(DK_TODAY, +b.dataset.rel))));
+$("#prev").addEventListener("click", () => selectDay(DAYS[Math.max(0, DAYS.indexOf(state.day) - 1)]));
+$("#next").addEventListener("click", () => selectDay(DAYS[Math.min(DAYS.length - 1, DAYS.indexOf(state.day) + 1)]));
 $("#see-yesterday").addEventListener("click", () => {
   const y = addDays(DK_TODAY, -1);
   state.day = DAYS.includes(y) ? y : DAYS[Math.max(0, DAYS.length - 2)];
-  renderDay(); renderHeat(); $("#day").scrollIntoView({ behavior: "smooth" });
+  selectDay(state.day, true);
 });
 $("#theme").addEventListener("click", () => {
   const dark = document.documentElement.dataset.theme ? document.documentElement.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
