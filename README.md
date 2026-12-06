@@ -41,16 +41,16 @@ Every evening, after Energinet publishes its day-ahead wind and solar forecast a
 - **Split by time, never at random:** validation 2025, test 2026. The training window was chosen on 2025: the **last two years** work best, because the power system changes so fast that older years mislead the model.
 - **Model:** scikit-learn `HistGradientBoostingRegressor`, retrained on the last two years. The back-test retrains every week, using only data known the evening before; the daily job retrains every day.
 
-Mean absolute error on the test period (1 January – 5 December 2026), g CO2/kWh:
+Mean absolute error on the test period (1 January – 6 December 2026), g CO2/kWh:
 
 | Method | DK1 | DK2 |
 |---|---:|---:|
 | Same hour two days earlier (naive) | 35.3 | 19.7 |
 | Same hour one week earlier (naive) | 40.6 | 21.8 |
-| Gradient boosting, trained once on 2024–2025 | 25.4 | 11.4 |
+| Gradient boosting, trained once on 2024–2025 | 25.5 | 11.4 |
 | **Gradient boosting, retrained weekly** | **15.5** | **10.8** |
 
-The retrained model halves the error of the best naive forecast (−56 % in DK1, −45 % in DK2). The most useful features are recent coal production, the onshore wind and solar forecasts, and the day-ahead price.
+The retrained model halves the error of the best naive forecast (−56 % in DK1, −45 % in DK2). What matters on the dashboard is picking the best hours: using power in the 3-hour block the model picks gives **90 % (DK1) and 80 % (DK2) of the possible CO2 saving** against a random time of day (the naive forecast: 57 % and 44 %). The dashboard computes the same measure for its live record. The most useful features are recent coal production, the onshore wind and solar forecasts, and the day-ahead price.
 
 ![Forecast vs. measured, one week](reports/figures/model_week.png)
 

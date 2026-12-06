@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from dkpower.features import FEATURES, MIN_LAG, add_features, hourly_table, issue_time
-from dkpower.model import scores, years
+from dkpower.model import best_block, best_hours_skill, scores, years
 from dkpower.predict import archive, best_hours, history, target_date
 
 AREAS = ["DK1", "DK2"]
@@ -148,3 +148,21 @@ def test_history_has_every_day_hour_by_hour():
     assert time == "00:00" and price is not None and pred == 50.0 and actual is None
     past = days["2026-01-08"]["DK2"][5]
     assert past[2] is None and past[3] is not None   # measured, but no forecast was archived
+
+
+def test_best_block_is_first_hour_of_lowest_three():
+    assert best_block(pd.Series([5.0, 5, 1, 1, 1, 5, 5]), 3) == 2
+
+
+def test_best_hours_skill():
+    co2 = [100.0] * 24
+    co2[10:13] = [10.0, 10.0, 10.0]                          # truly best block 10:00-13:00
+    day = pd.DataFrame({"time_utc": pd.date_range("2026-01-01", periods=24, freq="h", tz="UTC"),
+                        "price_area": "DK1", "date_local": pd.Timestamp("2026-01-01").date(), "co2": co2})
+    assert best_hours_skill(day, day["co2"])["DK1"] == {"saving": 100.0, "right": 100.0, "days": 1}
+    shifted = day["co2"].shift(1, fill_value=100.0)          # picks 11:00-14:00: 2 of 3 hours right
+    skill = best_hours_skill(day, shifted)["DK1"]
+    assert skill["right"] == 100.0 and 0 < skill["saving"] < 100
+    wrong = pd.Series([100.0] * 24)
+    wrong[0:3] = 0.0                                         # picks 00:00-03:00, worse than average
+    assert best_hours_skill(day, wrong)["DK1"] == {"saving": -14.3, "right": 0.0, "days": 1}

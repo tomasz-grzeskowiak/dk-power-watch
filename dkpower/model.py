@@ -90,6 +90,41 @@ def scores(frame: pd.DataFrame, predictions: dict[str, np.ndarray]) -> pd.DataFr
     return pd.DataFrame(rows).set_index("method")
 
 
+def best_block(values: pd.Series, hours: int = 3) -> int:
+    """Position of the first hour of the `hours` hours in a row with the lowest mean."""
+    return int(np.nanargmin(values.rolling(hours).mean().to_numpy())) - hours + 1
+
+
+def best_hours_skill(frame: pd.DataFrame, pred, hours: int = 3) -> dict:
+    """How useful a forecast is for picking the best `hours` hours in a row of each day.
+
+    Per area, over all complete days:
+    saving: share of the possible CO2 saving (best block against the day's average)
+            that you get by using power in the block the forecast picks, in per cent;
+    right:  per cent of days where that block overlaps the truly best one by at least
+            hours - 1 hours;
+    days:   number of days used.
+    The dashboard computes the same for its live record (site/index.html).
+    """
+    frame = frame.assign(pred=np.asarray(pred)).dropna(subset=["pred", TARGET])
+    out = {}
+    for area, g in frame.groupby("price_area"):
+        got = possible = right = days = 0
+        for _, day in g.groupby("date_local"):
+            if len(day) < 20:
+                continue
+            day = day.sort_values("time_utc")
+            ours, best = best_block(day["pred"], hours), best_block(day[TARGET], hours)
+            block = day[TARGET].rolling(hours).mean().to_numpy()
+            got += day[TARGET].mean() - block[ours + hours - 1]
+            possible += day[TARGET].mean() - block[best + hours - 1]
+            right += abs(ours - best) <= 1
+            days += 1
+        out[area] = {"saving": round(100 * got / possible, 1) if possible else None,
+                     "right": round(100 * right / days, 1) if days else None, "days": days}
+    return out
+
+
 def retrained_weekly(frame: pd.DataFrame, rows: pd.DataFrame) -> pd.Series:
     """Predict `rows` the way the daily job works: retrain often on the last TRAIN_YEARS years.
 
@@ -151,6 +186,10 @@ def evaluate(frame: pd.DataFrame) -> dict:
         "mean_co2": {"validation": round(float(val[TARGET].mean()), 1), "test": round(float(test[TARGET].mean()), 1)},
         "validation_mae": val_scores.round(1).to_dict(orient="index"),
         "test_mae": test_scores.round(1).to_dict(orient="index"),
+        "test_best_hours": {
+            name: best_hours_skill(test, test_pred[name])
+            for name in ["same hour 2 days earlier", "gradient boosting, retrained weekly"]
+        },
         "permutation_importance": importance.to_dict(),
     }
 

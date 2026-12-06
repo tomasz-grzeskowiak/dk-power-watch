@@ -14,12 +14,12 @@
     ],
     "test": [
       "2026-01-01",
-      "2026-12-05"
+      "2026-12-06"
     ]
   },
   "rows": {
     "validation": 17520,
-    "test": 16252
+    "test": 16304
   },
   "validation_mae_by_training_window": {
     "1 year": 18.0,
@@ -29,7 +29,7 @@
   },
   "mean_co2": {
     "validation": 47.1,
-    "test": 47.7
+    "test": 47.8
   },
   "validation_mae": {
     "same hour 2 days earlier": {
@@ -66,13 +66,39 @@
     },
     "gradient boosting": {
       "all": 18.4,
-      "DK1": 25.4,
+      "DK1": 25.5,
       "DK2": 11.4
     },
     "gradient boosting, retrained weekly": {
       "all": 13.1,
       "DK1": 15.5,
       "DK2": 10.8
+    }
+  },
+  "test_best_hours": {
+    "same hour 2 days earlier": {
+      "DK1": {
+        "saving": 56.6,
+        "right": 38.9,
+        "days": 339
+      },
+      "DK2": {
+        "saving": 44.1,
+        "right": 28.9,
+        "days": 339
+      }
+    },
+    "gradient boosting, retrained weekly": {
+      "DK1": {
+        "saving": 90.4,
+        "right": 61.7,
+        "days": 339
+      },
+      "DK2": {
+        "saving": 80.3,
+        "right": 49.9,
+        "days": 339
+      }
     }
   },
   "permutation_importance": {
