@@ -188,4 +188,4 @@ tests/            offline tests
 
 ## Author
 
-Tomasz Grześkowiak · [Portfolio](https://tomasz-grzeskowiak.github.io/) · [LinkedIn](https://www.linkedin.com/in/tomasz-grzeskowiak)
+Tomasz Grześkowiak · [Portfolio](https://tomasz-grzeskowiak.github.io/) ([this project in my portfolio](https://tomasz-grzeskowiak.github.io/#/project/dk-power-watch)) · [LinkedIn](https://www.linkedin.com/in/tomasz-grzeskowiak)
