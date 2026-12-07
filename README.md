@@ -7,6 +7,8 @@
 [![Tests](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/tests.yml/badge.svg)](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/tests.yml)
 [![Update data](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/update-data.yml/badge.svg)](https://github.com/tomasz-grzeskowiak/dk-power-watch/actions/workflows/update-data.yml)
 
+Sister project: [DK Offshore Watch](https://github.com/tomasz-grzeskowiak/dk-offshore-watch) ([website](https://tomasz-grzeskowiak.github.io/dk-offshore-watch/)), on how the weather affects work at Danish offshore wind farms.
+
 ![The dashboard: tomorrow's best hours, then CO2 and price hour by hour](docs/screenshots/dashboard.png)
 
 ## Why
