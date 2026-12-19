@@ -42,7 +42,8 @@ Predict tomorrow's hourly `CO2PerkWh` per price area, as if it were 18:00 today.
 - [x] Publish with GitHub Pages from the workflow (same as the portfolio).
 - [x] Final README: link to the dashboard, results.
 - [x] Dashboard screenshots in the README (after the first deploy).
-- [ ] Add the project to the portfolio and write a LinkedIn post.
+- [x] Add the project to the portfolio.
+- [ ] Write a LinkedIn post.
 
 ## Before an interview
 
