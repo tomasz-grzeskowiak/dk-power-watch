@@ -7,7 +7,8 @@ solar forecast for tomorrow. It
 
 1. trains the model on the last TRAIN_YEARS years of measured data,
 2. predicts every hour of the next Danish day that has forecasts and prices,
-3. appends that forecast to data/predictions.csv (the record of what we said, as issued),
+3. appends that forecast to data/predictions.csv (the record of what we said): issued_utc is
+   the cut-off of the data it uses (18:00 Danish time), published_utc when it was really made,
 4. writes site/data/latest.json for the dashboard: today and tomorrow per hour,
    the greenest and cheapest hours, and how good past forecasts were.
 """
@@ -61,7 +62,7 @@ def forecast(frame: pd.DataFrame, day) -> pd.DataFrame:
 def archive(new: pd.DataFrame, path: Path = PREDICTIONS) -> pd.DataFrame:
     """Add a forecast to the archive. A forecast that is already there is never changed."""
     if path.exists():
-        old = pd.read_csv(path, parse_dates=["time_utc", "issued_utc"])
+        old = pd.read_csv(path, parse_dates=["time_utc", "issued_utc", "published_utc"])
         both = pd.concat([old, new], ignore_index=True).drop_duplicates(subset=KEYS, keep="first")
     else:
         both = new
@@ -69,6 +70,16 @@ def archive(new: pd.DataFrame, path: Path = PREDICTIONS) -> pd.DataFrame:
     path.parent.mkdir(parents=True, exist_ok=True)
     both.to_csv(path, index=False, date_format="%Y-%m-%dT%H:%M:%SZ")
     return both
+
+
+def published(archived: pd.DataFrame) -> dict:
+    """When the forecast for each day was published, and whether that was before the day began."""
+    out = {}
+    local = archived["time_utc"].dt.tz_convert(TZ)
+    for day, g in archived.groupby(local.dt.date):
+        at = g["published_utc"].min()
+        out[str(day)] = {"utc": at.strftime("%Y-%m-%dT%H:%M:%SZ"), "in_time": bool(at < g["time_utc"].min())}
+    return out
 
 
 def best_hours(day: pd.DataFrame, col: str, n: int = BEST_HOURS) -> list[str]:
@@ -152,6 +163,7 @@ def site_data(frame: pd.DataFrame, archived: pd.DataFrame, day) -> dict:
         "measured_until_utc": measured["time_utc"].max().strftime("%Y-%m-%dT%H:%M:%SZ"),
         "areas": areas,
         "days": history(frame, archived, day),
+        "published": published(archived),
         "quality": quality(frame, archived),
         "evaluation": evaluation,
     }
@@ -162,6 +174,7 @@ def main(data_dir: Path = DATA_DIR) -> None:
     frame["time_local"] = frame["time_utc"].dt.tz_convert(TZ)
     day = target_date(frame)
     new = forecast(frame, day)
+    new.insert(3, "published_utc", pd.Timestamp.now("UTC").floor("s"))
     archived = archive(new)
     data = site_data(frame, archived, day)
     SITE_DATA.parent.mkdir(parents=True, exist_ok=True)
