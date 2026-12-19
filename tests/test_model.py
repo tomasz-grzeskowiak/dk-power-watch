@@ -6,7 +6,8 @@ import pytest
 
 from dkpower.features import FEATURES, MIN_LAG, add_features, hourly_table, issue_time
 from dkpower.model import best_block, best_hours_skill, scores, years
-from dkpower.predict import archive, best_hours, history, target_date
+from dkpower.due import due, forecast_days
+from dkpower.predict import archive, best_hours, history, published, target_date
 
 AREAS = ["DK1", "DK2"]
 
@@ -125,11 +126,33 @@ def test_archive_never_overwrites_a_published_forecast(tmp_path):
     path = tmp_path / "predictions.csv"
     t = pd.to_datetime(["2026-01-01 00:00", "2026-01-01 01:00"], utc=True)
     first = pd.DataFrame({"time_utc": t, "price_area": "DK1",
-                          "issued_utc": pd.Timestamp("2025-12-31 17:00", tz="UTC"), "co2_pred": [10.0, 11.0]})
+                          "issued_utc": pd.Timestamp("2025-12-31 17:00", tz="UTC"),
+                          "published_utc": pd.Timestamp("2025-12-31 17:20", tz="UTC"), "co2_pred": [10.0, 11.0]})
     archive(first, path)
-    second = first.assign(co2_pred=[99.0, 99.0])
+    second = first.assign(co2_pred=[99.0, 99.0], published_utc=pd.Timestamp("2026-01-01 08:00", tz="UTC"))
     both = archive(second, path)
     assert both["co2_pred"].tolist() == [10.0, 11.0]
+    assert (both["published_utc"] == pd.Timestamp("2025-12-31 17:20", tz="UTC")).all()
+    assert forecast_days(path) == {pd.Timestamp("2026-01-01").date()}
+
+
+def test_published_before_or_after_the_day_began():
+    t = pd.to_datetime(["2026-01-01 23:00", "2026-01-02 00:00", "2026-01-02 23:00"], utc=True)   # 2, 2, 3 January
+    at = pd.to_datetime(["2026-01-01 22:59", "2026-01-01 22:59", "2026-01-03 08:00"], utc=True)
+    out = published(pd.DataFrame({"time_utc": t, "published_utc": at}))
+    assert out == {"2026-01-02": {"utc": "2026-01-01T22:59:00Z", "in_time": True},
+                   "2026-01-03": {"utc": "2026-01-03T08:00:00Z", "in_time": False}}
+
+
+def test_due_from_18_danish_time():
+    d = lambda s: pd.Timestamp(s).date()
+    at = lambda s: pd.Timestamp(s, tz="Europe/Copenhagen").to_pydatetime()
+    today = {d("2026-01-10")}
+    assert not due(at("2026-01-10 17:59"), today)          # tomorrow cannot be forecast yet
+    assert due(at("2026-01-10 18:00"), today)
+    assert not due(at("2026-01-10 21:00"), today | {d("2026-01-11")})
+    assert due(at("2026-01-11 09:00"), today)              # missed last evening: catch up
+    assert due(at("2026-07-10 18:05"), {d("2026-07-10")})  # 16:05 UTC in summer
 
 
 def test_history_has_every_day_hour_by_hour():

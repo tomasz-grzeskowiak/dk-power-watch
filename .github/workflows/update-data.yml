@@ -2,9 +2,11 @@ name: Update data
 
 on:
   schedule:
-    # Every evening at 18:17 UTC = 19:17 / 20:17 Danish time, after Energinet
-    # publishes the day-ahead wind and solar forecast for tomorrow at 18:00.
-    - cron: "17 18 * * *"
+    # Tomorrow's forecast can be made from 18:00 Danish time, when Energinet publishes
+    # its wind and solar forecast. GitHub often starts scheduled runs hours late, so this
+    # asks for a start every half hour from well before 18:00; the first one that arrives
+    # after 18:00 does the work and the "check" job ends all the others in seconds.
+    - cron: "7,37 11-22 * * *"
   workflow_dispatch:
     inputs:
       since:
@@ -20,13 +22,33 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      due: ${{ steps.due.outputs.due }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}   # the newest commit, also if this run waited in the queue
+          sparse-checkout: |
+            dkpower
+            data/predictions.csv
+          sparse-checkout-cone-mode: false
+      - id: due
+        run: python3 -m dkpower.due | tee -a "$GITHUB_OUTPUT"
+
   update:
+    needs: check
+    if: ${{ github.event_name == 'workflow_dispatch' || needs.check.outputs.due == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
       PYTHONUNBUFFERED: "1"   # show progress lines immediately in the log
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.ref_name }}
       - uses: actions/setup-python@v6
         with:
           python-version: "3.14"

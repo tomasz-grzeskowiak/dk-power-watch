@@ -503,7 +503,7 @@ function renderHero() {
     fact(`${TAG_PRICE} in the best hours`, `${fmt(k.best.price)} EUR/MWh`, less(k.best.price, a.avgPrice)) +
     fact("Worst time", `<span class="worst">${k.worst.from}–${k.worst.to}</span>`,
          `${fmt(k.worst.co2)} g/kWh and ${fmt(k.worst.price)} EUR/MWh` + (past ? "" : ": avoid heavy use if you can"));
-  // On a measured day: which block did our forecast from the evening before pick?
+  // On a measured day: which block did our forecast pick?
   const withPred = hours.filter((h) => h.pred != null).length;
   if (full && withPred >= hours.length - 1) {
     const f = analyse(hours.map((h) => ({ ...h, co2: h.pred }))).overall.best;
@@ -525,12 +525,21 @@ function selectDay(day, scroll) {
   if (scroll) $("#hero").scrollIntoView({ behavior: "smooth" });
 }
 
+// When the forecast for a day went online. GitHub sometimes starts the daily job hours late;
+// the forecast then still uses only data from before 18:00 the evening before.
+function publishedNote(day) {
+  const p = (DATA.published || {})[day];
+  if (!p) return "";
+  const at = new Date(p.utc).toLocaleString("en-GB", { timeZone: "Europe/Copenhagen", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" });
+  return ` Forecast published ${at} Danish time` + (p.in_time ? "." : ": late, after the day had begun, but made only with data from before 18:00 the evening before.");
+}
+
 function renderDay() {
   const day = state.day, hours = hoursOf(day, state.area), a = analyse(hours);
   const idx = DAYS.indexOf(day);
   $("#prev").disabled = idx <= 0;
   $("#next").disabled = idx >= DAYS.length - 1;
-  $("#next").title = idx >= DAYS.length - 1 ? "The next day appears tomorrow evening, when its prices and wind forecast are published" : "Next day";
+  $("#next").title = idx >= DAYS.length - 1 ? "The next day appears in the evening, when its prices and wind forecast are published" : "Next day";
   $$("#quick button").forEach((b) => {
     const d = addDays(DK_TODAY, +b.dataset.rel);
     b.disabled = !DAYS.includes(d);
@@ -538,13 +547,14 @@ function renderDay() {
   });
   $("#dayname").textContent = longDate(day);
   const newest = DAYS[DAYS.length - 1];
-  const later = newest <= DK_TODAY ? " Tomorrow appears here after about 18:30 Danish time, when its prices and wind forecast are out." : "";
+  const later = newest <= DK_TODAY ? " Tomorrow appears here in the evening, after Energinet publishes its wind forecast at 18:00 Danish time." : "";
   const measured = hours.filter((h) => h.actual != null).length, predicted = hours.filter((h) => h.pred != null).length;
   $("#day-note").textContent =
     measured === 0 ? "CO₂ is our forecast for this day; prices are known." :
     measured < hours.length ? `CO₂ measured for ${measured} of ${hours.length} hours so far (preliminary data); the rest is our forecast.` :
-    predicted ? "Measured CO₂ (preliminary data), with our forecast from the evening before as a blue line." :
+    predicted ? "Measured CO₂ (preliminary data), with our forecast as a blue line." :
     `Measured CO₂ (preliminary data). No forecast was published for this day: the record of forecasts starts on ${longDate(FIRST_FORECAST)}.`;
+  if (predicted) $("#day-note").textContent += publishedNote(day);
   if (day === newest) $("#day-note").textContent += later;
 
   // Strip
@@ -581,7 +591,7 @@ function renderDay() {
   $("#co2-legend").innerHTML =
     (measured ? '<span><i class="swatch-box" style="background:#91cf60"></i>measured</span>' : "") +
     (measured < hours.length ? `<span><i class="swatch-box" style="background:#91cf60${measured ? ";opacity:.45" : ""}"></i>our forecast</span>` : "") +
-    (showLine ? '<span><i class="swatch-line" style="background:var(--forecast)"></i>our forecast, made the evening before</span>' : "");
+    (showLine ? '<span><i class="swatch-line" style="background:var(--forecast)"></i>our forecast</span>' : "");
   barChart($("#co2-chart"), hours, "co2", {
     band, unit: "g CO₂/kWh", line: showLine ? "pred" : null, dim: measured ? (h) => h.actual == null : null,  // lighter forecast bars only next to measured ones
     tip: (h, t) => `<b>${h.time}–${endOf(h.time)}</b><br>` +
@@ -638,7 +648,7 @@ function renderWhy() {
 // saving: share of the possible CO2 saving (truly best block against the day's average) that
 // following our best block gives; right: days on which our block overlaps the best by 2+ hours.
 function liveSkill(area) {
-  let got = 0, possible = 0, right = 0, days = 0;
+  let got = 0, possible = 0, right = 0, days = 0, inTime = 0;
   const roll = (xs) => xs.map((_, i) => i < WINDOW - 1 ? Infinity : mean(xs.slice(i - WINDOW + 1, i + 1)));
   const argmin = (xs) => xs.indexOf(Math.min(...xs));
   for (const d of DAYS) {
@@ -648,8 +658,9 @@ function liveSkill(area) {
     const avg = mean(h.map((x) => x.actual));
     got += avg - actual[ours]; possible += avg - actual[best];
     right += Math.abs(ours - best) <= 1; days += 1;
+    inTime += !!(DATA.published || {})[d]?.in_time;
   }
-  return { days, right, saving: possible > 0 ? 100 * got / possible : null };
+  return { days, right, inTime, saving: possible > 0 ? 100 * got / possible : null };
 }
 
 function renderAccuracy() {
@@ -662,7 +673,8 @@ function renderAccuracy() {
       `On ${fmt(s.right)} % of days our best hours were the truly best ones (at least 2 of the 3 hours), and on most other days they were almost as clean. ` : "") +
       (live.days ? `<br><br><b>Live record</b>, the forecasts as published here, last ${live.days} day${live.days > 1 ? "s" : ""}: ` +
         `${live.saving == null ? "no difference between the hours to save" : `<b>${fmt(live.saving)} %</b> of the possible saving`}, best hours right on ${live.right} of ${live.days} day${live.days > 1 ? "s" : ""}.` +
-        (live.days < 14 ? " Few days so far, so this number still jumps around." : "")
+        (live.days < 14 ? " Few days so far, so this number still jumps around." : "") +
+        (live.inTime < live.days ? ` ${live.inTime} of these forecasts went online before the day began. The others were late, because GitHub started the daily job hours after its time; they use the same data from before 18:00 the evening before.` : "")
         : `<br><br><b>Live record:</b> starts with the first day that has both our published forecast and measured values, and fills up day by day.`) +
       `<br><br>Hour by hour the forecast is off by <b>${fmt(gb, 1)} g CO₂/kWh</b> on average; simply assuming "same as two days earlier" is off by ${fmt(nv, 1)} g/kWh. ` +
       `Single values can be off, but what matters here is the order of the hours within a day, and that is mostly right. ` +
