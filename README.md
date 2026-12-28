@@ -166,8 +166,8 @@ tests/            offline tests
 .github/workflows daily update, forecast and deploy; tests
 ```
 
-## Author
+## Credits
+
+**Author: Tomasz Grześkowiak** · [Portfolio](https://tomasz-grzeskowiak.github.io/) ([this project in my portfolio](https://tomasz-grzeskowiak.github.io/#/project/dk-power-watch)) · [LinkedIn](https://www.linkedin.com/in/tomasz-grzeskowiak)<br>Concept, analysis, design and code, with AI support in coding.
 
 Sister project: [DK Offshore Watch](https://github.com/tomasz-grzeskowiak/dk-offshore-watch) ([website](https://tomasz-grzeskowiak.github.io/dk-offshore-watch/)), on how the weather affects work at Danish offshore wind farms.
-
-Tomasz Grześkowiak · [Portfolio](https://tomasz-grzeskowiak.github.io/) ([this project in my portfolio](https://tomasz-grzeskowiak.github.io/#/project/dk-power-watch)) · [LinkedIn](https://www.linkedin.com/in/tomasz-grzeskowiak)
